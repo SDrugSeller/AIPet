@@ -38,5 +38,5 @@
     { "anim": "groom", "weight": 3, "cooldownSec": 90 },
     { "anim": "yawn", "weight": 2, "cooldownSec": 120 }
   ],
-  "door": { "sheet": "door.png", "frames": 12, "openFrames": 7, "frameSize": { "w": 128, "h": 128 }, "anchor": { "x": 64, "y": 124 }, "scale": 1 }
+  "door": { "sheet": "door.png", "frames": 60, "openFrames": 7, "holdFrames": 48, "holdFps": 10, "frameSize": { "w": 128, "h": 128 }, "anchor": { "x": 64, "y": 124 }, "scale": 1 }
 }

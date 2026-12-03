@@ -37,6 +37,11 @@ const BAD = [
   ['frames 너무 큼', (d) => (d.frames = 1000)],
   ['openFrames가 frames보다 큼', (d) => (d.openFrames = 11)],
   ['openFrames 0', (d) => (d.openFrames = 0)],
+  ['holdFrames 0', (d) => (d.holdFrames = 0)],
+  ['holdFrames 소수', (d) => (d.holdFrames = 1.5)],
+  ['openFrames + holdFrames가 frames보다 큼', (d) => (d.holdFrames = 5)],
+  ['holdFps 0', (d) => (d.holdFps = 0)],
+  ['holdFps 너무 큼', (d) => (d.holdFps = 100)],
   ['frameSize 범위 밖', (d) => (d.frameSize.w = 100000)],
   ['frameSize 없음', (d) => delete d.frameSize],
   ['anchor 숫자 아님', (d) => (d.anchor.x = '64')],
@@ -88,6 +93,37 @@ test('프레임이 한 장뿐인 문(토관 같은 그림)도 열려 있는 동�
   assert.equal(doorFrameAt(door, 900, spec), null);
   for (const t of [1010, 1200, 2000, 2800, 2999]) assert.equal(doorFrameAt(door, t, spec), 0, `t=${t}`);
   assert.equal(doorFrameAt(door, 3000, spec), null);
+});
+
+test('door.holdFrames: 열려 있는 동안 그 장들을 holdFps로 돌리고, 닫힐 때는 그 뒤의 그림을 쓴다', () => {
+  const spec = { ...goodDoor(), frames: 12, openFrames: 4, holdFrames: 5, holdFps: 10 };
+  assert.equal(validateDoor(spec), null);
+  const door = { x: 0, y: 0, w: 30, h: 60, t0: 1000, dur: 2000 };
+  assert.equal(doorFrameAt(door, 1299, spec), 3, '열리는 그림의 마지막 장');
+  assert.equal(doorFrameAt(door, 1300, spec), 4, '다 열리면 반복 구간의 첫 장');
+  assert.equal(doorFrameAt(door, 1410, spec), 5, '0.1초마다 다음 장');
+  assert.equal(doorFrameAt(door, 1800, spec), 4, '다섯 장을 돌고 처음으로');
+  for (let t = 1300; t < 2700; t += 37) {
+    const f = Number(doorFrameAt(door, t, spec));
+    assert.ok(f >= 4 && f <= 8, `t=${t} f=${f}`);
+  }
+  assert.equal(doorFrameAt(door, 2701, spec), 9, '닫히기 시작은 반복 구간 뒤의 그림');
+  assert.equal(doorFrameAt(door, 2999, spec), 11);
+  assert.equal(doorFrameAt(door, 3000, spec), null);
+
+  const r = resolveDoor({ door: spec, owner: 'a', factor: 1, pixelArt: false });
+  assert.equal(r.holdFrames, 5);
+  assert.equal(r.holdFps, 10);
+  const still = resolveDoor({ door: goodDoor(), owner: 'a', factor: 1, pixelArt: false });
+  assert.equal(still.holdFrames, 0, '생략하면 열린 동안 멈춘다');
+  assert.equal(doorFrameAt(door, 2000, still), 5);
+});
+
+test('door.holdFrames: 닫히는 그림이 없으면 열리는 그림을 거꾸로 재생한다', () => {
+  const spec = { frames: 9, openFrames: 4, holdFrames: 5 };
+  const door = { x: 0, y: 0, w: 30, h: 60, t0: 1000, dur: 2000 };
+  assert.equal(doorFrameAt(door, 2701, spec), 3);
+  assert.equal(doorFrameAt(door, 2999, spec), 0);
 });
 
 test('door.opening: left/right는 통과하고 환산 결과에 그대로 담기며, 생략하면 null(뒤집지 않음)', () => {

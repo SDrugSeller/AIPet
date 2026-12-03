@@ -9,10 +9,27 @@ const Portal = (() => {
   const RY = 53;
   const SIZE = 384; // 계산하는 해상도 (그릴 때 줄인다)
 
-  /** 앞의 OPEN장은 열리는 그림, 나머지는 닫히는 그림 */
+  /** 시트 순서: 열리는 그림(크기) → 열려 있는 동안 한 바퀴 도는 그림 HOLD장 → 닫히는 그림(크기) */
   const OPEN = [0.08, 0.26, 0.48, 0.72, 0.94, 1.05, 1];
   const CLOSE = [0.86, 0.64, 0.42, 0.23, 0.08];
-  const SIZES = [...OPEN, ...CLOSE];
+  const HOLD = 48;
+  const HOLD_FPS = 10; // 한 바퀴 4.8초
+  const TURN = 0.4; // 열리고 닫힐 때 한 장마다 도는 각도
+
+  /**
+   * i번째 장의 크기·회전각·별 깜빡임. 반복 구간은 마지막 열림 그림에서 이어져 한 바퀴를 돌고 처음과 맞물린다.
+   * @param {number} i
+   */
+  function frameState(i) {
+    const last = OPEN.length - 1;
+    if (i >= OPEN.length && i < OPEN.length + HOLD) {
+      const turn = ((i - OPEN.length) / HOLD) * TAU;
+      return { s: 1, spin: last * TURN + turn, glint: last * 1.9 + turn * 3, pulse: last * 2.3 + turn * 3, orbit: last * TURN * 0.6 + turn };
+    }
+    const n = i < OPEN.length ? i : i - HOLD; // 반복 구간을 건너뛴 순번
+    const s = n < OPEN.length ? OPEN[n] : CLOSE[n - OPEN.length];
+    return { s, spin: n * TURN, glint: n * 1.9, pulse: n * 2.3, orbit: n * TURN * 0.6 };
+  }
 
   const clamp01 = (x) => Math.min(1, Math.max(0, x));
   const mix = (a, b, t) => a + (b - a) * t;
@@ -106,8 +123,7 @@ const Portal = (() => {
 
   /** @param {CanvasRenderingContext2D} c @param {number} i */
   function drawFrame(c, i) {
-    const s = SIZES[i];
-    const spin = i * 0.4; // 팔의 끝이 뒤따라오는 방향으로 돈다
+    const { s, spin, glint, pulse, orbit } = frameState(i); // spin이 커지면 팔의 끝이 뒤따라오는 방향으로 돈다
     const rx = RX * s;
     const ry = RY * s;
 
@@ -141,7 +157,7 @@ const Portal = (() => {
       const x = CX + Math.cos(a) * r * rx;
       const y = CY + Math.sin(a) * r * ry;
       if (s < 0.2 || x < 2 || x > 126 || y < 2 || y > 126) continue;
-      c.globalAlpha = light * (0.65 + 0.35 * Math.sin(i * 1.9 + r * 40));
+      c.globalAlpha = light * (0.65 + 0.35 * Math.sin(glint + r * 40));
       c.beginPath();
       c.arc(x, y, size * Math.min(1, s), 0, TAU);
       c.fill();
@@ -151,11 +167,11 @@ const Portal = (() => {
     if (s < 0.15) twinkle(c, CX, CY, 13, 1); // 열리기 직전과 닫힌 직후의 반짝임
     else {
       for (const [r, phi, size] of [[0.86, 0.4, 6], [0.74, 3.6, 4.6], [1.05, 2.1, 3.6]]) {
-        const a = phi + twist(r) - spin * 0.6;
-        twinkle(c, CX + Math.cos(a) * r * rx * 0.94, CY + Math.sin(a) * r * ry * 0.94, size * Math.min(1, s) * (0.75 + 0.25 * Math.sin(i * 2.3 + size)), 0.95);
+        const a = phi + twist(r) - orbit;
+        twinkle(c, CX + Math.cos(a) * r * rx * 0.94, CY + Math.sin(a) * r * ry * 0.94, size * Math.min(1, s) * (0.75 + 0.25 * Math.sin(pulse + size)), 0.95);
       }
     }
   }
 
-  return { frames: SIZES.length, openFrames: OPEN.length, drawFrame };
+  return { frames: OPEN.length + HOLD + CLOSE.length, openFrames: OPEN.length, holdFrames: HOLD, holdFps: HOLD_FPS, drawFrame };
 })();

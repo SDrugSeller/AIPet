@@ -9,7 +9,8 @@
 //     sheet는 펫 뒤, front는 펫 앞에 그려서 펫이 문 안으로 걸어 들어가고 걸어 나온다. 생략하면 문 전체가 펫 뒤에 있고 펫은 문 앞에서 흐려진다.
 //   - enter(선택): front가 있을 때, 펫이 가려질 때까지 문 기준점(anchor)에서 안쪽으로 더 걸어가는 거리(프레임 픽셀)
 //   - openFrames장: 닫힘 → 활짝 (생략하면 frames 전부. 그러면 닫힐 때 거꾸로 재생)
-//   - 나머지(frames - openFrames)장: 활짝 → 닫힘
+//   - holdFrames(선택): openFrames 바로 뒤의 이 장수는 문이 열려 있는 동안 holdFps(기본 10)로 반복한다 (도는 포털처럼). 생략하면 열린 동안 멈춘다
+//   - 나머지(frames - openFrames - holdFrames)장: 활짝 → 닫힘
 //   - anchor: 문 바닥 가운데(문이 서 있는 자리), 프레임 좌상단 기준 픽셀. scale: 화면 배율
 // door가 없는 스킨은 기본 스킨(default)의 문을 쓴다. 그것도 없으면 코드로 그린 문을 쓴다.
 
@@ -49,6 +50,10 @@ export function validateDoor(door) {
   if (door.openFrames !== undefined && (!Number.isInteger(door.openFrames) || door.openFrames < 1 || door.openFrames > door.frames)) {
     return 'door.openFrames는 1 이상 frames 이하 정수여야 해요';
   }
+  if (door.holdFrames !== undefined && (!Number.isInteger(door.holdFrames) || door.holdFrames < 1 || (door.openFrames ?? door.frames) + door.holdFrames > door.frames)) {
+    return 'door.holdFrames는 1 이상이고 openFrames와 더해 frames를 넘지 않는 정수여야 해요';
+  }
+  if (door.holdFps !== undefined && !isNum(door.holdFps, 0.1, 60)) return 'door.holdFps는 0.1~60 사이여야 해요';
   const fs_ = door.frameSize;
   if (!fs_ || !isNum(fs_.w, 8, 2048) || !isNum(fs_.h, 8, 2048)) return 'door.frameSize.w/h는 8~2048 사이 숫자여야 해요';
   if (!door.anchor || !isNum(door.anchor.x, -4096, 4096) || !isNum(door.anchor.y, -4096, 4096)) return 'door.anchor.x/y가 숫자여야 해요';
@@ -69,7 +74,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
  * @param {{ door: any, owner: string, factor: number, pixelArt: boolean }} p
  *   owner: 시트가 들어 있는 스킨 폴더 이름(다른 스킨의 문을 빌려 쓰면 그 스킨),
  *   factor: 문을 펫 크기에 맞추는 배율 (펫이 화면에서 차지하는 높이 ÷ 이 문이 만들어질 때의 펫 높이)
- * @returns {{ skin: string, sheet: string, frames: number, openFrames: number, frameSize: { w: number, h: number },
+ * @returns {{ skin: string, sheet: string, frames: number, openFrames: number, holdFrames: number, holdFps: number, frameSize: { w: number, h: number },
  *   anchor: { x: number, y: number }, scale: number, pixelArt: boolean, display: { w: number, h: number },
  *   opening: 'left' | 'right' | null, front: string | null, enter: number }}
  */
@@ -80,6 +85,9 @@ export function resolveDoor({ door, owner, factor, pixelArt }) {
     sheet: door.sheet,
     frames: door.frames,
     openFrames: door.openFrames ?? door.frames,
+    /** 열려 있는 동안 반복하는 장수(0이면 멈춘 그림)와 속도 */
+    holdFrames: door.holdFrames ?? 0,
+    holdFps: door.holdFps ?? 10,
     frameSize: { w: door.frameSize.w, h: door.frameSize.h },
     anchor: { x: door.anchor.x, y: door.anchor.y },
     scale,

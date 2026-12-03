@@ -41,7 +41,7 @@ function build() {
     animations[name] = { sheet: name + '.png', frames: a.frames, fps: a.fps, loop: a.loop, ...(a.next ? { next: a.next } : {}), ...(a.moveSpeed ? { moveSpeed: a.moveSpeed } : {}) };
   }
   sheets.door = strip(Portal.frames, Portal.drawFrame);
-  return { sheets, animations, door: { frames: Portal.frames, openFrames: Portal.openFrames }, stride: Anims.STRIDE };
+  return { sheets, animations, door: { frames: Portal.frames, openFrames: Portal.openFrames, holdFrames: Portal.holdFrames, holdFps: Portal.holdFps }, stride: Anims.STRIDE };
 }
 /** 확인용: 한 동작의 프레임들을 확대해 줄바꿈하며 늘어놓는다 */
 async function contact(url, frames, bg) {
@@ -101,14 +101,14 @@ ${lines(ordered)}
     { "anim": "groom", "weight": 3, "cooldownSec": 90 },
     { "anim": "yawn", "weight": 2, "cooldownSec": 120 }
   ],
-  "door": { "sheet": "door.png", "frames": ${door.frames}, "openFrames": ${door.openFrames}, "frameSize": { "w": ${FRAME}, "h": ${FRAME} }, "anchor": { "x": 64, "y": 124 }, "scale": 1 }
+  "door": { "sheet": "door.png", "frames": ${door.frames}, "openFrames": ${door.openFrames}, "holdFrames": ${door.holdFrames}, "holdFps": ${door.holdFps}, "frameSize": { "w": ${FRAME}, "h": ${FRAME} }, "anchor": { "x": 64, "y": 124 }, "scale": 1 }
 }
 `;
 }
 
 /** 시트를 CSS 없이 캔버스로 재생하는 확인용 페이지 */
 function previewHtml(sheets, animations, door) {
-  const items = [...ORDER.map((n) => ({ name: n, url: sheets[n], ...animations[n] })), { name: 'door (포털)', url: sheets.door, frames: door.frames, fps: 14, loop: true }];
+  const items = [...ORDER.map((n) => ({ name: n, url: sheets[n], ...animations[n] })), { name: 'door (포털)', url: sheets.door, frames: door.frames, door }];
   return `<!doctype html><meta charset="utf-8"><title>AiP 고양이 동작 미리보기</title>
 <style>body{margin:16px;font:14px "Malgun Gothic",sans-serif;background:#e9edf0;color:#0d1b24}body.dark{background:#1b1d22;color:#e9edf0}
 .grid{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;text-align:center;border:1px solid #8884;border-radius:8px;padding:6px}
@@ -128,10 +128,18 @@ const road = document.getElementById('road').getContext('2d');
 const walk = views.find((v) => v.a.name === 'walk');
 document.getElementById('dark').onchange = (e) => document.body.classList.toggle('dark', e.target.checked);
 document.getElementById('big').onchange = (e) => views.forEach((v) => { v.c.style.width = e.target.checked ? '256px' : ''; });
+// 문: 열림 0.3초 → 한 바퀴 도는 동안 열려 있음 → 닫힘 0.3초 → 잠깐 쉼
+function doorFrame(d, ms) {
+  const hold = (d.holdFrames / d.holdFps) * 1000, e = ms % (hold + 1200);
+  if (e < 300) return Math.floor((e / 300) * d.openFrames);
+  if (e < 300 + hold) return d.openFrames + (Math.floor(((e - 300) / 1000) * d.holdFps) % d.holdFrames);
+  const closeN = d.frames - d.openFrames - d.holdFrames;
+  return e < 600 + hold ? d.openFrames + d.holdFrames + Math.floor(((e - 300 - hold) / 300) * closeN) : -1;
+}
 function loop(t) {
   for (const { a, img, c } of views) {
     const total = a.frames + (a.loop === false ? Math.round(a.fps) : 0);
-    const i = Math.min(a.frames - 1, Math.floor((t / 1000) * a.fps) % total);
+    const i = a.door ? doorFrame(a.door, t) : Math.min(a.frames - 1, Math.floor((t / 1000) * a.fps) % total);
     const x = c.getContext('2d'); x.clearRect(0, 0, 128, 128); x.drawImage(img, i * 128, 0, 128, 128, 0, 0, 128, 128);
   }
   road.clearRect(0, 0, 900, 132);
