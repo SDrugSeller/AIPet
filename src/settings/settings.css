@@ -304,6 +304,20 @@ button:hover {
   border-color: var(--accent);
 }
 
+#updateSection button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#updStatus:empty {
+  display: none;
+}
+
+#updProgress {
+  width: 100%;
+  height: 10px;
+}
+
 footer {
   position: fixed;
   left: 0;

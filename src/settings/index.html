@@ -301,6 +301,27 @@
       </div>
 
       <div class="panel" role="tabpanel" id="panel-general" aria-labelledby="tab-general" hidden>
+        <section id="updateSection">
+          <h2>업데이트</h2>
+          <p class="muted">현재 버전 <strong id="updCurrent"></strong> <span id="updChecked"></span></p>
+          <p id="updStatus" aria-live="polite"></p>
+          <progress id="updProgress" max="100" aria-label="업데이트 받는 중" hidden></progress>
+          <div class="inline addrow">
+            <button type="button" id="updCheck">업데이트 확인</button>
+            <button type="button" id="updInstall" hidden>업데이트</button>
+            <button type="button" id="updNotes">변경 내용 보기</button>
+          </div>
+          <p class="reason" id="updError"></p>
+          <label class="row">
+            <input type="checkbox" id="updAuto" data-path="updates.autoCheck" /> 자동으로 새 버전 확인
+            <span class="muted">(시작할 때와 6시간마다)</span>
+          </label>
+          <p class="muted">
+            확인할 때 GitHub에 접속해요(GitHub에 IP 주소가 보여요). 대화 내용과 설정은 보내지 않아요.
+            <strong>업데이트를 누르기 전에는 받지도 설치하지도 않아요.</strong> 설치하면 앱이 다시 시작되고, 열려 있던 대화는 이어지지 않아요.
+            "모든 사용자용"으로 설치했다면 Windows 관리자 확인창이 떠요. 거기서 "아니요"를 누르면 업데이트가 취소되고 AIPet은 꺼지니, 다시 실행해 주세요.
+          </p>
+        </section>
         <section>
           <h2>앱 동작</h2>
           <label class="row"><input type="checkbox" data-path="general.sound" /> 허용 요청이 오면 알림음</label>

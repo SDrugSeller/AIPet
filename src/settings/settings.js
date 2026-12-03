@@ -1112,6 +1112,42 @@ $('#pickDir').addEventListener('click', async () => {
 
 $('#resetDir').addEventListener('click', () => save(toPatch('permissions.workDir', '')));
 
+// ---------------------------------------------------------------- 업데이트 (일반 탭)
+
+$('#updCheck').addEventListener('click', () => api.updateCheck());
+$('#updInstall').addEventListener('click', () => api.updateInstall());
+$('#updNotes').addEventListener('click', () => api.updateNotes());
+// 받는 동안의 진행률처럼 자주 바뀌는 상태: 업데이트 구역만 다시 그린다
+api.onUpdate((/** @type {any} */ update) => {
+  state.update = update;
+  renderUpdate();
+});
+
+function renderUpdate() {
+  const u = state.update;
+  const status = /** @type {Record<string, string>} */ ({
+    checking: '확인하는 중이에요…',
+    latest: '최신 버전이에요.',
+    available: `새 버전이 있어요: ${u.version}`,
+    downloading: `받는 중이에요: ${u.version} (${u.percent}%)`,
+    ready: `다 받았어요: ${u.version}`,
+    installing: '설치하는 중이에요. 잠시 뒤 다시 시작해요.',
+  });
+  const working = ['checking', 'downloading', 'installing'].includes(u.phase);
+  $('#updCurrent').textContent = u.current;
+  $('#updChecked').textContent = u.checkedAt ? `· 마지막 확인 ${new Date(u.checkedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}` : '';
+  $('#updStatus').textContent = u.supported ? (status[u.phase] ?? '') : u.reason;
+  const progress = /** @type {HTMLProgressElement} */ ($('#updProgress'));
+  progress.hidden = u.phase !== 'downloading';
+  progress.value = u.percent;
+  /** @type {HTMLButtonElement} */ ($('#updCheck')).disabled = !u.supported || working;
+  const install = /** @type {HTMLButtonElement} */ ($('#updInstall'));
+  install.hidden = u.phase !== 'available' && u.phase !== 'ready';
+  install.textContent = u.phase === 'ready' ? '설치하고 다시 시작' : '업데이트';
+  $('#updError').textContent = u.error;
+  /** @type {HTMLInputElement} */ ($('#updAuto')).disabled = !u.supported;
+}
+
 // ---------------------------------------------------------------- 동작 로그 (일반 탭)
 
 $('#logDirPick').addEventListener('click', async () => {
@@ -1214,6 +1250,7 @@ function render() {
   renderSkinAdd();
   renderTuning();
   renderReminders();
+  renderUpdate();
   renderLogs();
 
   // 먼저 말 걸기를 끄면 하위 항목을 회색으로 비활성화한다

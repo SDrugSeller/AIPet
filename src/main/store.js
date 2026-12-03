@@ -98,6 +98,12 @@ export const DEFAULTS = {
     /** 로그를 저장할 폴더. 비어 있으면 앱 데이터 폴더의 logs */
     logDir: '',
   },
+  updates: {
+    /** 시작할 때와 6시간마다 새 버전이 있는지 확인한다 (받고 설치하는 것은 사용자가 눌러야 한다) */
+    autoCheck: true,
+    /** 펫이 이미 알려 준 새 버전 (같은 버전을 다시 알리지 않는다) */
+    notifiedVersion: '',
+  },
 };
 
 // --- 검증 ---
@@ -168,6 +174,7 @@ const SPEC = {
     installOffered: isBool,
   },
   diagnostics: { logging: isBool, logDir: str(1000) },
+  updates: { autoCheck: isBool, notifiedVersion: str(64) },
 };
 
 /**

@@ -8,6 +8,7 @@ import { findGeminiBinary } from './agent/geminiCliAdapter.js';
 import { DEFAULT_OPENAI_BASE_URL } from './config.js';
 import { inspectSkin, listSkins, userSkinsDir } from './skin.js';
 import { claudeCandidates, codexCandidates, diagnose, geminiCandidates } from './tools/diagnose.js';
+import { releaseUrl } from './updater.js';
 
 /**
  * 설정 창 (일반 창). 렌더러는 별도 preload로 필요한 API만 쓰고, 비밀(API 키)은 값을 받지 못한다.
@@ -22,9 +23,10 @@ import { claudeCandidates, codexCandidates, diagnose, geminiCandidates } from '.
  *   htmlPath: string,
  *   packaged: boolean,
  *   logs: { state: () => ReturnType<ReturnType<typeof import('./logControl.js').createLogControl>['state']>, openFolder: () => Promise<void> },
+ *   updater: ReturnType<typeof import('./updater.js').createUpdater>,
  * }} opts
  */
-export function createSettingsWindow({ store, config, personas, manager, tools, userDataDir, preloadPath, htmlPath, packaged, logs }) {
+export function createSettingsWindow({ store, config, personas, manager, tools, userDataDir, preloadPath, htmlPath, packaged, logs, updater }) {
   /** @type {BrowserWindow | null} */
   let win = null;
   /** 열 때 먼저 보여 줄 탭 */
@@ -54,6 +56,8 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
       packaged,
       /** 동작 로그의 상태 (켜짐, 저장 폴더) */
       logs: logs.state(),
+      /** 업데이트 확인/설치의 상태 */
+      update: updater.state(),
       /** 앱이 대신 하는 설치/로그인의 진행 상태 */
       tools: tools.state(),
     };
@@ -240,6 +244,33 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
   ipcMain.handle('settings:logs-open-folder', async (e) => {
     if (!fromSettings(e)) return null;
     await logs.openFolder();
+    return true;
+  });
+
+  // --- 업데이트 ---
+
+  // 받는 동안 상태가 자주 바뀌므로, 전체 화면이 아니라 업데이트 구역만 다시 그리게 따로 보낸다
+  updater.subscribe((s) => {
+    if (win && !win.isDestroyed()) win.webContents.send('settings:update', s);
+  });
+
+  // 확인과 설치의 결과와 진행 상황은 'settings:update'로 전해진다
+  ipcMain.handle('settings:update-check', (e) => {
+    if (!fromSettings(e)) return null;
+    void updater.check({ manual: true });
+    return true;
+  });
+
+  ipcMain.handle('settings:update-install', (e) => {
+    if (!fromSettings(e)) return null;
+    void updater.install();
+    return true;
+  });
+
+  /** 변경 내용 보기: 새 버전(없으면 최신)의 릴리스 페이지만 연다 */
+  ipcMain.handle('settings:update-notes', async (e) => {
+    if (!fromSettings(e)) return null;
+    await shell.openExternal(releaseUrl(updater.state().version));
     return true;
   });
 

@@ -19,10 +19,11 @@ import { KINDS } from '../shared/connections.js';
  *   openSettings: (tab?: string) => void,
  *   refreshAll: () => Promise<void>,
  *   openLogs?: () => void,
+ *   updateItem?: Electron.MenuItemConstructorOptions,
  * }} deps
  * @returns {Electron.MenuItemConstructorOptions[]}
  */
-export function buildMenuTemplate({ petId, isVisible, setVisible, isDnd, setDnd, connections, statuses, setConnectionEnabled, listPersonas, selectPersona, openSettings, refreshAll, openLogs }) {
+export function buildMenuTemplate({ petId, isVisible, setVisible, isDnd, setDnd, connections, statuses, setConnectionEnabled, listPersonas, selectPersona, openSettings, refreshAll, openLogs, updateItem }) {
   const conns = connections();
   const status = statuses();
   const personas = listPersonas();
@@ -66,6 +67,7 @@ export function buildMenuTemplate({ petId, isVisible, setVisible, isDnd, setDnd,
     ...shown.map(personaMenu),
     { type: 'separator' },
     { label: '설정…', click: () => openSettings() },
+    ...(updateItem ? [updateItem] : []),
     ...(openLogs ? [{ label: '동작 로그 폴더 열기', click: openLogs }] : []),
     { label: '종료', click: () => app.quit() },
   ];

@@ -1,5 +1,5 @@
 // @ts-check
-import { app, protocol, safeStorage, screen, shell } from 'electron';
+import { app, dialog, protocol, safeStorage, screen, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { createStore } from './store.js';
 import { configureToolsDir } from './tools/toolPaths.js';
 import { createToolSetup } from './tools/toolSetup.js';
 import { createTray } from './tray.js';
+import { createUpdater, updateMenuItem } from './updater.js';
 import { createOverlayManager } from './windows.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -111,6 +112,37 @@ if (!app.requestSingleInstanceLock()) {
       onFinish: (r) => manager.notifySetupResult(r),
     });
 
+    // 앱 안에서 업데이트하기: GitHub Releases의 새 버전을 확인하고, 사용자가 누르면 받아 설치하고 다시 실행한다.
+    const updater = createUpdater({
+      currentVersion: app.getVersion(),
+      unsupported: debugBuild ? '디버그판은 앱 안에서 업데이트하지 않아요.' : app.isPackaged ? '' : '개발 실행에서는 업데이트하지 않아요.',
+      loadEngine: async () => (await import('electron-updater')).default.autoUpdater,
+      autoCheck: () => store.get().updates.autoCheck,
+      isWorking: () => manager.isWorking(),
+      confirmWhileWorking: async () => {
+        /** @type {Electron.MessageBoxOptions} */
+        const box = {
+          type: 'warning',
+          title: 'AIPet 업데이트',
+          message: '펫이 아직 작업 중이에요. 지금 설치할까요?',
+          detail: '설치하면 앱이 다시 시작돼요. 진행 중인 작업은 끊기고 대화는 이어지지 않아요.',
+          buttons: ['지금 설치', '나중에'],
+          defaultId: 1,
+          cancelId: 1,
+          noLink: true,
+        };
+        const parent = settings.getWindow();
+        const r = parent ? await dialog.showMessageBox(parent, box) : await dialog.showMessageBox(box);
+        return r.response === 0;
+      },
+      onAvailable: (version, { manual }) => {
+        const seen = () => void store.update({ updates: { notifiedVersion: version } });
+        if (manual) seen(); // 직접 확인했으면 화면에서 이미 보고 있다
+        else if (store.get().updates.notifiedVersion !== version) manager.notifyUpdate(version, seen);
+      },
+      log: (...args) => log('update', ...args),
+    });
+
     // 트레이와 펫 우클릭이 같은 메뉴를 쓴다. manager/settings는 아래에서 만들어진 뒤에 호출된다.
     /** @param {string} [petId] */
     const getMenuTemplate = (petId) =>
@@ -130,6 +162,17 @@ if (!app.requestSingleInstanceLock()) {
         openSettings: (tab) => settings.open(tab),
         refreshAll: manager.refreshAll,
         openLogs: logs.enabled() ? () => void openLogFolder() : undefined,
+        // 설정의 업데이트 구역을 열어 결과와 진행 상황을 보여 준다
+        updateItem: updateMenuItem(updater.state(), {
+          check: () => {
+            settings.open('general');
+            void updater.check({ manual: true });
+          },
+          install: () => {
+            settings.open('general');
+            void updater.install();
+          },
+        }),
       });
 
     // 대화에 첨부한 파일의 복사본: 앱을 켤 때 남아 있는 것(PC가 대화 도중 꺼졌을 때 등)을 지우고, 끌 때도 지운다.
@@ -164,6 +207,7 @@ if (!app.requestSingleInstanceLock()) {
       htmlPath: path.join(here, '../settings/index.html'),
       packaged: app.isPackaged,
       logs: { state: logs.state, openFolder: openLogFolder },
+      updater,
     });
 
     // 트레이 아이콘은 첫 번째 연결의 스킨으로 만든다. 불러오지 못하면 기본 스킨을 쓴다.
@@ -188,12 +232,20 @@ if (!app.requestSingleInstanceLock()) {
       // 개발 중(electron.exe 직접 실행)에는 시작 프로그램에 등록하지 않는다.
       if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.general.launchAtLogin });
       if (logs.sync()) manager.loggingChanged(); // 동작 로그를 켜고 끄거나 폴더를 바꿨다: 바로 반영한다
+      updater.sync(); // 자동 확인을 켜고 끈 것을 반영한다
       settings.pushState();
     });
     manager.onStatus(() => settings.pushState());
     tools.subscribe(() => settings.pushState()); // 설치/로그인 진행 상태가 바뀔 때마다 설정 창에 알린다
 
     await manager.start();
+    updater.sync();
+
+    // 디버그용: AIPET_UPDATE_NOW=1이면 곧바로 확인하고, 잠시 뒤 새 버전이 있으면 설치한다 (마우스 조작 없이 업데이트 흐름을 시험)
+    if (debug && process.env.AIPET_UPDATE_NOW === '1') {
+      setTimeout(() => void updater.check({ manual: true }), 2000);
+      setTimeout(() => void updater.install(), 9000);
+    }
 
     // 디버그용: 설정 창을 열고 렌더링 결과를 PNG로 저장 (AIPET_OPEN_SETTINGS=1, AIPET_CAPTURE_DIR)
     if (process.env.AIPET_DEBUG === '1' && process.env.AIPET_OPEN_SETTINGS === '1') {

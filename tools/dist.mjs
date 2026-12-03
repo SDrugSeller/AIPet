@@ -8,6 +8,8 @@
 //
 // 디버그판은 package.json에 aipetBuild:"debug"를 넣어 빌드한다 (extraMetadata). 코드는 같다.
 //
+// 빌드만 하고 올리지 않는다 (--publish never). 배포는 tools/release.mjs가 한다.
+//
 // 빌드가 성공하면 같은 폴더에 남은 이전 버전의 설치 파일(.exe, .blockmap, .zip 등)을 지운다: 항상 최신 버전만 남긴다.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -61,7 +63,7 @@ if (want && !(want in VARIANTS)) {
 
 for (const name of want ? [want] : Object.keys(VARIANTS)) {
   console.log(`\n===== ${name} 빌드 =====`);
-  const r = spawnSync(process.execPath, [cli, ...VARIANTS[name]], { cwd: root, stdio: 'inherit' });
+  const r = spawnSync(process.execPath, [cli, ...VARIANTS[name], '--publish', 'never'], { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) {
     console.error(`${name} 빌드 실패 (종료 코드 ${r.status})`);
     process.exit(r.status ?? 1);

@@ -195,7 +195,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
   }
 
   /** 조용히 보여 주는 알림 종류: 모니터를 옮겨 가거나 소리를 내지 않는다 @param {string} kind */
-  const isQuietKind = (kind) => kind === 'setup' || kind === 'install';
+  const isQuietKind = (kind) => kind === 'setup' || kind === 'install' || kind === 'update';
 
   /**
    * 알림을 띄운다. 설정이 켜져 있고 펫이 다른 모니터에 있으면, 먼저 사용자가 보고 있는 모니터로 문을 통해 건너온 뒤 착지하면 띄운다.
@@ -246,6 +246,22 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
 
   /** 첫 번째 펫: 첫 실행 안내와 디버그 훅이 쓴다 */
   const primaryPetId = () => [...pets.keys()][0];
+
+  // --- 새 버전 알림: 방해하면 안 되는 때에는 미뤄 두었다가, 알릴 수 있을 때 첫 번째 펫이 한 번 말한다 ---
+
+  /** @type {{ version: string, onShown: () => void } | null} */
+  let pendingUpdate = null;
+
+  function updateUpdateNotice() {
+    if (!pendingUpdate || !visible || suspended || quiet.fullscreen || store.get().general.doNotDisturb) return;
+    const id = primaryPetId();
+    const pet = id ? pets.get(id) : null;
+    if (!id || !pet || pet.host.isOpen || pet.noticeActive) return;
+    const { version, onShown } = pendingUpdate;
+    pendingUpdate = null;
+    showNotice(id, { text: `새 버전(${version})이 나왔어요. 설정에서 업데이트할 수 있어요.`, kind: 'update' });
+    onShown();
+  }
 
   /** 직전에 먼저 말을 건 펫 (돌아가며 말하기 위해 기억한다) */
   /** @type {string | null} */
@@ -712,6 +728,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     hideNotice(pet.id);
     if (action === 'open') pet.host.setOpen(true); // "대화하기"
     if (action === 'settings') openSettings('ai'); // "설정 열기" (설정 안내 말풍선)
+    if (action === 'update') openSettings('general'); // "설정 열기" (새 버전 알림 말풍선): 업데이트 구역이 있는 탭
     if (action === 'install' && pet.conn.kind === 'codex-cli') {
       // "설치하기" (설치 제안 말풍선): 설치를 시작하고 진행 상황이 보이는 설정 창을 연다
       installOfferPetId = null;
@@ -990,7 +1007,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
   social.start();
 
   const tickMs = (debug && Number(process.env.AIPET_NOTIFY_TICK_MS)) || 30_000;
-  const tickTimer = setInterval(() => notifier.tick(), tickMs);
+  const tickTimer = setInterval(() => {
+    notifier.tick();
+    updateUpdateNotice();
+  }, tickMs);
 
   app.on('before-quit', () => {
     if (rebuildTimer) clearTimeout(rebuildTimer);
@@ -1041,6 +1061,18 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
         const s = p.engine.pet;
         log('pet', p.id, s.anim, `display=${s.display}`, `x=${Math.round(s.x)}`, `y=${Math.round(s.y)}`);
       }
+    },
+
+    /** 펫이 답하는 중이거나 도구를 설치/로그인하는 중이다 (지금 앱을 끝내면 그 일이 끊긴다) */
+    isWorking: () => [...pets.values()].some((p) => p.host.snapshot().busy) || !!getToolSetup()?.busy(),
+
+    /**
+     * 새 버전을 펫이 말풍선으로 알린다. 방해하면 안 되는 때에는 미루고, 보여 준 때 onShown을 부른다.
+     * @param {string} version @param {() => void} onShown
+     */
+    notifyUpdate(version, onShown) {
+      pendingUpdate = { version, onShown };
+      updateUpdateNotice();
     },
 
     /**

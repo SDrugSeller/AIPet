@@ -18,6 +18,11 @@
   "build": {
     "appId": "com.aipet.app",
     "productName": "AIPet",
+    "publish": {
+      "provider": "github",
+      "owner": "SDrugSeller",
+      "repo": "AIPet"
+    },
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -59,6 +64,7 @@
     "globals": "^17.14.0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.5.0"
+    "@anthropic-ai/sdk": "^1.5.0",
+    "electron-updater": "^6.8.11"
   }
 }

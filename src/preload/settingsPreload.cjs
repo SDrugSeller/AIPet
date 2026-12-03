@@ -35,6 +35,14 @@ contextBridge.exposeInMainWorld('aipetSettings', {
   /** 동작 로그가 저장되는 폴더를 연다 */
   logsOpenFolder: () => invoke('settings:logs-open-folder'),
 
+  // 업데이트
+  updateCheck: () => invoke('settings:update-check'),
+  updateInstall: () => invoke('settings:update-install'),
+  updateNotes: () => invoke('settings:update-notes'),
+  onUpdate: (/** @type {(s: any) => void} */ cb) => {
+    ipcRenderer.on('settings:update', (_e, s) => cb(s));
+  },
+
   // 말투 파일
   personaRead: (/** @type {string} */ id) => invoke('settings:persona-read', id),
   personaSave: (/** @type {string} */ id, /** @type {string} */ text) => invoke('settings:persona-save', id, text),
