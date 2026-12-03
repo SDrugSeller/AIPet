@@ -1,6 +1,6 @@
-// 앱 아이콘(build/icon.png, 256x256)을 default 스킨의 idle 첫 프레임에서 만든다.
+// 임시 앱 아이콘(build/icon.png, 256x256)을 default 스킨의 idle 첫 프레임에서 만든다.
 // 실행: npx electron tools/make-icon.cjs
-// 최종 캐릭터 아트가 정해지면 build/icon.png를 직접 교체하면 된다 (256x256 이상 PNG).
+// 주의: build/icon.png는 지금 직접 만든 로고다. 이 스크립트를 실행하면 덮어쓴다.
 const { app, nativeImage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
