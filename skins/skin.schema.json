@@ -63,7 +63,7 @@
       "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }
     },
     "randomActions": {
-      "description": "유휴 중 추첨되는 단발 동작",
+      "description": "유휴 중 추첨되는 단발 동작. animations에 없는 이름이나 잘못된 값의 항목은 무시한다",
       "type": "array",
       "items": {
         "type": "object",

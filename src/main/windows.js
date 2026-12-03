@@ -662,9 +662,11 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
   ipcMain.on('pet:click', (e, petId) => {
     const pet = petOf(e, petId);
     if (!pet) return;
-    log('click', pet.id, pet.host.isOpen ? '대화창 닫기' : '대화창 열기');
+    const open = !pet.host.isOpen;
+    log('click', pet.id, open ? '대화창 열기' : '대화창 닫기');
     pet.engine.poke();
-    pet.host.setOpen(!pet.host.isOpen);
+    pet.host.setOpen(open);
+    if (open) pet.engine.react(); // 대화창을 열어 준 데 대한 반응 (갸웃 등)
   });
   ipcMain.on('chat:close', (e, petId) => petOf(e, petId)?.host.setOpen(false));
   ipcMain.on('chat:new', (e, petId) => {

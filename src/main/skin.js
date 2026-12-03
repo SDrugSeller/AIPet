@@ -3,6 +3,7 @@ import { net, protocol } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveRandomActions } from '../shared/randomActions.js';
 import { doorFactor, resolveDoor } from '../shared/skinDoor.js';
 import { applyTuning } from '../shared/skinTuning.js';
 import { createSkinRoots, isInside, validateSkin } from './skinRoots.js';
@@ -90,6 +91,7 @@ export async function loadSkin(name, tuning) {
     anchor: t.anchor,
     hitbox: t.hitbox,
     animations: raw.animations,
+    randomActions: resolveRandomActions(raw.randomActions, raw.animations),
     door,
   };
 }

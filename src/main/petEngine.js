@@ -1,7 +1,8 @@
 // @ts-check
-// 펫의 행동 상태머신 (idle / walk / sleep / drag / fall / drop / 창 위로 jump 후 sit).
+// 펫의 행동 상태머신 (idle / walk / sleep / drag / fall / drop / 창 위로 jump 후 sit, 가끔 하는 동작과 클릭 반응).
 // 위치와 애니메이션 상태는 여기서만 바꾸고, 바뀔 때마다 emit()으로 모든 창에 알린다.
 import { DOOR_CLOSE_MS, DOOR_OPEN_MS, FALL_GRAVITY, moveDuration, positionAt } from '../shared/motion.js';
+import { pickRandomAction } from '../shared/randomActions.js';
 import { wakeAwakeMs } from '../shared/sleep.js';
 import { bodyMetrics } from './perch.js';
 
@@ -14,6 +15,8 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const PERCH_COOLDOWN_MS = 45_000;
 /** 쉬는 동안 다음 행동을 고를 때 창에 올라가기로 할 확률 */
 const PERCH_CHANCE = 0.4;
+/** 쉬는 동안 다음 행동을 고를 때, 쿨다운이 끝난 랜덤 동작(skin.randomActions)이 있으면 그것을 할 확률 */
+const RANDOM_ACTION_CHANCE = 0.3;
 /** 자는 펫을 깨우러 가서 도착한 뒤 깨우는 손짓(nudge)을 시작해 실제로 닿기까지, 그리고 닿은 뒤 마무리까지 */
 const NUDGE_HIT_MS = 1200;
 const NUDGE_REST_MS = 1100;
@@ -117,8 +120,12 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     pet.move = null;
   }
 
+  /** 잠들기 직전의 하품 중인가. 다른 동작으로 바뀌면 풀린다. */
+  let drowsy = false;
+
   /** @param {string} anim @param {import('../shared/motion.js').Move | null} [move] */
   function setAnim(anim, move = null) {
+    drowsy = false;
     pet.anim = anim;
     pet.move = move;
     pet.t0 = Date.now();
@@ -208,6 +215,26 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     else after(rand(3000, 8000), decide);
   }
 
+  // --- 한 번만 재생하는 동작 (랜덤 동작, 클릭 반응) ---
+  /** 동작별로 마지막으로 재생한 시각 (랜덤 동작의 쿨다운) @type {Map<string, number>} */
+  const lastPlayed = new Map();
+
+  /** 지금 자리에서 한 번 재생하고 평소(바닥이면 idle, 창 위면 sit)로 돌아간다. @param {string} name */
+  function playOnce(name) {
+    settle();
+    lastPlayed.set(name, Date.now());
+    setAnim(name);
+    emit();
+    after(animDuration(name), enterIdle);
+  }
+
+  /** 가끔 하는 동작(두리번, 그루밍, 하품 등)을 하기로 했으면 재생하고 true */
+  function tryRandomAction() {
+    const name = pickRandomAction(skin.randomActions ?? [], { now: Date.now(), lastPlayed, chance: RANDOM_ACTION_CHANCE });
+    if (name) playOnce(name);
+    return name !== null;
+  }
+
   /** 쉬는 시간이 끝났을 때 다음 행동을 고른다. */
   function decide() {
     if (perched) return decidePerched();
@@ -223,6 +250,7 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     if (target && target.display === pet.display && Date.now() - lastPerchEnd > PERCH_COOLDOWN_MS && Math.random() < PERCH_CHANCE) {
       return goToPerch();
     }
+    if (tryRandomAction()) return;
     if (Math.random() < 0.7) return enterWalk();
     after(rand(3000, 8000), decide); // idle 유지 (애니메이션은 재시작하지 않는다)
   }
@@ -230,6 +258,7 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
   function decidePerched() {
     // 창이 사라졌거나 활성 창이 바뀌었거나 충분히 쉬었으면 내려간다.
     if (!target || target.id !== perched || Date.now() >= perchUntil) return fallToGround();
+    if (tryRandomAction()) return;
     if (Math.random() < 0.4) return enterWalk(); // 창 가장자리를 따라 거닌다
     after(rand(3000, 8000), decide);
   }
@@ -264,12 +293,27 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
   /** 잠잘 시간이 됐다: 정해진 잠자는 자리가 있으면 거기까지 걸어가서 잔다. 없으면 있던 자리에서 잔다. */
   function goSleep() {
     const spot = area(pet.display) ? (sleepSpot?.() ?? null) : null;
-    if (spot === null || Math.abs(spot - pet.x) < 24) return enterSleep();
+    if (spot === null || Math.abs(spot - pet.x) < 24) return dozeOff();
     sleepGoal = spot;
     startWalk(spot, () => {
       // 걸어가는 사이 사용자가 건드렸으면 자지 않는다
-      if (Date.now() - lastActive > sleepAfterMs()) enterSleep();
+      if (Date.now() - lastActive > sleepAfterMs()) dozeOff();
       else enterIdle();
+    });
+  }
+
+  /** 잠들기 직전: 하품 그림이 있으면 하품을 한 번 하고 잠든다. */
+  function dozeOff() {
+    if (!skin.animations.yawn) return enterSleep();
+    settle();
+    pet.facing = skin.facing ?? 'left'; // 이어지는 잠자는 자세와 같은 방향
+    lastPlayed.set('yawn', Date.now());
+    setAnim('yawn');
+    drowsy = true;
+    emit();
+    after(animDuration('yawn'), () => {
+      if (Date.now() - lastActive > sleepAfterMs()) enterSleep();
+      else enterIdle(); // 하품하는 사이 설정이 바뀌었다 (잠들지 않기 등)
     });
   }
 
@@ -580,14 +624,24 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
         endVisit('cancelled');
         cancelTravel(); // 다른 모니터로 건너가는 길이었다면 그것도 접는다
         enterIdle();
-      } else if (pet.anim === 'sleep' || headingToBed()) {
+      } else if (pet.anim === 'sleep' || drowsy || headingToBed()) {
         enterIdle();
       }
     },
 
+    /**
+     * 사용자가 펫을 클릭해 대화창을 열었다: 반응 동작(react)을 한 번 한다.
+     * 그림이 없거나 다른 일(에이전트 작업, 드래그, 낙하, 모니터 이동)을 하는 중이면 하지 않고 false.
+     */
+    react() {
+      if (disposed || !skin.animations.react || agentAnim || busyMoving() || pendingTravel) return false;
+      playOnce('react');
+      return true;
+    },
+
     /** 자고 있거나 자러 가는 곳(발 x). 아니면 null. 다른 펫이 같은 자리를 피하는 데 쓴다. */
     get sleepX() {
-      if (pet.anim === 'sleep' && !pet.dragging) return pet.x;
+      if ((pet.anim === 'sleep' && !pet.dragging) || drowsy) return pet.x;
       return headingToBed() ? sleepGoal : null;
     },
 

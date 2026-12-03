@@ -129,16 +129,16 @@ Renderer (오버레이 창, 전체 화면 크기, 투명)
 | `run` | 알림 시 사용자에게 이동 | 6~8 | O | P2 |
 | `drag` | 마우스로 집음 | 2~4 | O | P0 |
 | `drop` | 놓음(착지) | 3~4 | X → idle | P1 |
-| `react` | 클릭/쓰다듬기 | 4~6 | X → idle | P1 |
+| `react` | 클릭해 대화창을 열 때 (에이전트 작업·낙하·모니터 이동 중에는 생략) | 4~6 | X → idle | P1 |
 | `sit` | 휴식 | 4 | O | P2 |
-| `sleep` | 장시간 유휴 | 4~6 | O | P2 |
+| `sleep` | 장시간 유휴. `yawn` 그림이 있으면 직전에 하품을 한 번 | 4~6 | O | P2 |
 | `wake` | sleep 해제. 다른 펫이 깨웠을 때도 쓴다(1.1초, 깨운 펫 쪽을 봄). 없으면 `attention`으로 대체 | 4~6 | X → idle | P2 |
 | `nudge` | 자고 있는 다른 펫을 깨우는 쪽의 손짓(펫끼리 어울리기, `src/main/social.js`). 없으면 `talk`로 대체 | 4~6 | X → idle | P2 |
 | `climb` / `hang` | 화면·창 가장자리 | 6~8 | O | P2 |
 | `sit_on_window` | 활성 창 상단 (M5) | 4~6 | O | P2 |
 | `enter` / `exit` | 앱 시작/종료 | 6~8 | X | P2 |
 
-**랜덤 동작** (유휴 중 가중치·쿨다운으로 추첨, 단발 재생 후 idle 복귀): `yawn, look_around, groom, stare_out, chase_bug, dance, doodle, startle` 등. 이름은 자유이며 `skin.json`의 `randomActions`에 등록한 것만 사용된다. 3~4개로 시작.
+**랜덤 동작** (유휴 중 가중치·쿨다운으로 추첨, 단발 재생 후 idle 복귀): `yawn, look_around, groom, stare_out, chase_bug, dance, doodle, startle` 등. 이름은 자유이며 `skin.json`의 `randomActions`에 등록한 것만 사용된다. 3~4개로 시작. 구현: 다음 행동을 고를 때 쿨다운이 끝난 후보가 있으면 30% 확률로 재생한다(`src/shared/randomActions.js`, `petEngine.js`).
 
 ### 5.3 에이전트 이벤트 → 상태 매핑
 
