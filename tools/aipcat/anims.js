@@ -31,7 +31,7 @@ const Anims = (() => {
   }
   const copy = (p) => structuredClone(p);
 
-  const leg = (rx, ry, px, py = GROUND, extra = {}) => ({ root: [rx, ry], paw: [px, py], ang: 0, bend: 1, size: 1, front: false, ...extra });
+  const leg = (rx, ry, px, py = GROUND, extra = {}) => ({ root: [rx, ry], paw: [px, py], ang: 0, bend: 1, size: 1, front: false, flat: false, ...extra });
   const base = () => ({
     arch: 0.5,
     haunch: 1,
@@ -57,7 +57,7 @@ const Anims = (() => {
     ...base(),
     hip: [80, 107], chest: [58, 87], hr: 16.5, cr: 16.5, mr: 17, haunchSit: 1, chestFur: 1,
     head: head(52, 58),
-    nf: leg(56, 96, 54, GROUND, { bend: 0.15 }), ff: leg(49, 96, 42.5, GROUND, { bend: 0.1 }), nh: leg(81, 112, 83, GROUND, { size: 1.25 }), fh: leg(76, 110, 72),
+    nf: leg(66, 97, 59, GROUND, { bend: 0.15 }), ff: leg(53, 96, 46, GROUND, { bend: 0.1 }), nh: leg(81, 112, 78, GROUND, { size: 1.15, flat: true }), fh: leg(76, 110, 72),
     tail: [[9, 7], [23, 11], [34, 2], [33, -14], [31, -26], [39, -28]],
   };
   const LOAF = {

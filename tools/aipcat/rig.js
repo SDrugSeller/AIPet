@@ -106,59 +106,69 @@ const Rig = (() => {
     ]);
   }
 
-  /** 두 마디 관절: 어깨/골반에서 발목까지, 관절은 뒤(+x)로 굽는다. 닿지 않으면 다리가 살짝 늘어난다 */
+  // 발은 따로 붙이는 도형이 아니다: 다리의 중심선이 발목에서 앞으로 굽어 발끝까지 이어지고(꼬리처럼 한 줄기),
+  // 흰 발은 그 윤곽 안을 칠한 것이라 다리와의 사이에 선이 없다.
+  const footPoint = (leg) => add(leg.paw, rotate([-2.7 * leg.size, -3.1], leg.ang));
+
+  /** 어깨/골반 → 관절(뒤로 굽는다) → 발목 → 발끝. 닿지 않으면 다리가 살짝 늘어난다 */
   function legJoints(leg, hind) {
     const root = leg.root;
-    const ankle = add(leg.paw, rotate([1.6, -4.6], leg.ang));
+    const ankle = add(leg.paw, rotate([2.3, -6.4], leg.ang));
     const dx = ankle[0] - root[0];
     const dy = ankle[1] - root[1];
     const d = Math.max(0.01, Math.hypot(dx, dy));
-    const a = Math.max(hind ? 12.4 : 11, d / 2);
+    const a = Math.max(hind ? 11.8 : 10.4, d / 2);
     const h = Math.sqrt(Math.max(0, a * a - (d / 2) ** 2)) * leg.bend;
     const dir = [dx / d, dy / d];
     const joint = [root[0] + dx / 2 + dir[1] * h, root[1] + dy / 2 - dir[0] * h];
-    return [root, joint, ankle];
+    return [root, joint, ankle, footPoint(leg)];
   }
-  const legRadii = (hind) => (hind ? [8.2, 4.5, 3.9] : [5.9, 4.2, 3.9]);
-  const legPath = (leg, hind) => tube(legJoints(leg, hind), legRadii(hind));
+  const legRadii = (leg, hind) => [...(hind ? [8.2, 4.7, 3.7] : [5.9, 4.3, 3.6]), 4.3 * leg.size];
+  const legPath = (leg, hind) => tube(legJoints(leg, hind), legRadii(leg, hind));
 
-  /** 몸(가슴털) 위로 지나가는 앞다리: 어깨는 테두리 없이 몸에 스며들고, 다리 양옆의 선만 아래로 갈수록 또렷해진다 */
-  function blendLeg(c, leg) {
-    const pts = legJoints(leg, false);
-    const radii = legRadii(false);
-    c.fillStyle = MINT;
-    // 어깨는 턱 밑까지 이어서 칠한다: 몸에서 다리가 자연스럽게 뻗어 나온다
-    c.fill(tube([[leg.root[0] + 4, leg.root[1] - 15], ...pts], [7, ...radii]));
-    c.strokeStyle = INK;
-    c.lineWidth = LINE;
-    c.lineCap = 'round';
-    for (const side of [-1, 1]) {
-      c.beginPath();
-      const from = side < 0 ? 0.06 : 0.3;
-      for (let s = 0; s <= 24; s++) {
-        const t = from + (1 - from) * (s / 24);
-        const a = splineAt(pts, Math.max(0, t - 0.02));
-        const b = splineAt(pts, Math.min(1, t + 0.02));
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const k = t * (radii.length - 1);
-        const i = Math.min(radii.length - 2, Math.floor(k));
-        const r = lerp(radii[i], radii[i + 1], k - i) + LINE * 0.4;
-        const o = splineAt(pts, t);
-        const x = o[0] + (-(b[1] - a[1]) / len) * r * side;
-        const y = o[1] + ((b[0] - a[0]) / len) * r * side;
-        if (s) c.lineTo(x, y);
-        else c.moveTo(x, y);
+  /** 흰 발: 다리 윤곽 안쪽의 끝부분만 칠한다. 앞쪽 발에는 발가락 선 두 개 */
+  function paintPaw(c, leg, path, color, toes) {
+    const f = footPoint(leg);
+    const at = (x, y) => add(f, rotate([x * leg.size, y * leg.size], leg.ang));
+    c.save();
+    c.clip(path);
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(...at(-0.9, 0.9), 6.3 * leg.size, 0, Math.PI * 2);
+    c.fill();
+    if (toes) {
+      c.strokeStyle = INK;
+      c.lineWidth = 0.95;
+      c.lineCap = 'round';
+      for (const x of [-2.1, 0.9]) {
+        c.beginPath();
+        c.moveTo(...at(x, 1.9));
+        c.lineTo(...at(x - 0.3, 4.3));
+        c.stroke();
       }
-      c.stroke();
     }
+    c.restore();
   }
 
-  function pawPath(leg) {
-    const k = leg.size ?? 1;
-    const base = P(`M ${-6.2 * k} -0.4 C ${-6.2 * k} -7.2, ${5 * k} -7.2, ${5 * k} -0.4 C ${5 * k} 1.8, ${-6.2 * k} 1.8, ${-6.2 * k} -0.4 Z`);
-    const p = new Path2D();
-    p.addPath(base, new DOMMatrix().translate(leg.paw[0], leg.paw[1]).rotate((leg.ang * 180) / Math.PI));
-    return p;
+  /** 몸(가슴털) 위로 지나가는 앞다리: 테두리를 두른 뒤 어깨 쪽만 덮어 몸에서 뻗어 나온 것처럼 잇는다 */
+  function blendLeg(c, leg) {
+    const path = legPath(leg, false);
+    union(c, [path], MINT);
+    const pts = legJoints(leg, false);
+    c.fillStyle = MINT;
+    c.fill(tube([[leg.root[0] + 9, leg.root[1] - 12], leg.root, splineAt(pts, 0.1)], [6, 7.5, 5.6]));
+    paintPaw(c, leg, path, WHITE, true);
+  }
+
+  /** 앉았을 때 엉덩이 앞으로 내민 뒷발: 뒤꿈치는 허벅지에 스며들고 발끝만 앞으로 나온다 */
+  function seatedFoot(c, leg) {
+    const toe = footPoint(leg);
+    const heel = [toe[0] + 11, toe[1] + 0.2];
+    const path = tube([heel, [(heel[0] + toe[0]) / 2, toe[1]], toe], [4.4, 4.1, 4.3 * leg.size * 0.9]);
+    union(c, [path], MINT);
+    c.fillStyle = MINT;
+    c.fill(tube([[heel[0], heel[1] - 1], [heel[0] + 5, heel[1] - 5]], [4.4, 5]));
+    paintPaw(c, leg, path, WHITE, true);
   }
 
   function drawTail(c, pose) {
@@ -318,8 +328,9 @@ const Rig = (() => {
     const legs = { nf: [pose.nf, false], ff: [pose.ff, false], nh: [pose.nh, true], fh: [pose.fh, true] };
     const farLeg = ([leg, hind]) => {
       if (leg.front) return;
-      union(c, [legPath(leg, hind)], DARK);
-      union(c, [pawPath(leg)], FARW);
+      const path = legPath(leg, hind);
+      union(c, [path], DARK);
+      paintPaw(c, leg, path, FARW, false);
     };
     farLeg(legs.ff);
     farLeg(legs.fh);
@@ -329,7 +340,7 @@ const Rig = (() => {
     const neckFrom = add(add(pose.chest, u, 3), n, 3);
     const neck = tube([neckFrom, [pose.head.x + 6, pose.head.y + 11]], [pose.cr * 0.7, 10]);
     const body = bodyPath(pose);
-    const near = [legs.nf, legs.nh].filter(([leg]) => !leg.front);
+    const near = [legs.nf, legs.nh].filter(([leg]) => !leg.front && !leg.flat);
     union(c, [neck, body, ...near.map(([leg, hind]) => legPath(leg, hind))], MINT);
     const clip = new Path2D();
     clip.addPath(body);
@@ -338,7 +349,8 @@ const Rig = (() => {
     // 흰 가슴털 위로 지나가는 앞다리는 다시 그려 앞에 보이게 한다
     if (pose.chestFur > 0.02 && !pose.nf.front) blendLeg(c, pose.nf);
     drawHaunch(c, pose);
-    for (const [leg] of near) union(c, [pawPath(leg)], WHITE);
+    for (const [leg, hind] of near) paintPaw(c, leg, legPath(leg, hind), WHITE, true);
+    if (pose.nh.flat) seatedFoot(c, pose.nh);
     if (pose.tailFront) drawTail(c, pose);
     drawHead(c, pose);
 
@@ -347,11 +359,12 @@ const Rig = (() => {
     for (const key of ['ff', 'nf']) {
       const [leg, hind] = legs[key];
       if (!leg.front) continue;
-      union(c, [legPath(leg, hind)], key === 'nf' ? MINT : DARK);
+      const path = legPath(leg, hind);
+      union(c, [path], key === 'nf' ? MINT : DARK);
       // 어깨 쪽 끝의 둥근 선은 지워서 몸에서 뻗어 나온 팔처럼 잇는다
       c.fillStyle = key === 'nf' ? MINT : DARK;
       c.fill(tube([leg.root, [leg.root[0] + 11, leg.root[1] - 1], [leg.root[0] + 20, leg.root[1] - 6]], [5.9, 6, 5]));
-      union(c, [pawPath(leg)], key === 'nf' ? WHITE : FARW);
+      paintPaw(c, leg, path, key === 'nf' ? WHITE : FARW, key === 'nf');
     }
   }
 
