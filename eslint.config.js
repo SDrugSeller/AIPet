@@ -14,7 +14,11 @@ export default [
     rules: { 'no-unused-vars': 'off' }, // build()는 Electron이 executeJavaScript로 호출한다
   },
   {
-    files: ['src/preload/**/*.cjs', 'tools/genba/build.cjs', 'tools/make-icon.cjs'],
+    files: ['tools/aipcat/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.browser },
+  },
+  {
+    files: ['src/preload/**/*.cjs', 'tools/genba/build.cjs', 'tools/aipcat/build.cjs', 'tools/make-icon.cjs'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: globals.node },
   },
   {

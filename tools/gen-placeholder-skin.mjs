@@ -1,5 +1,5 @@
 // @ts-check
-// skins/default 용 임시 스프라이트 시트(idle/walk/drag/drop/sleep)를 생성한다.
+// skins/bean(콩, 처음의 기본 스킨)의 스프라이트 시트(idle/walk/drag/drop/sleep)를 생성한다.
 // 실제 아트가 준비되면 같은 파일명의 PNG로 교체하면 된다.
 //   사용법: node tools/gen-placeholder-skin.mjs [시트 이름...]   (이름을 주면 그 시트만 다시 만든다. 예: door)
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { encodePng } from './pngEncode.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.resolve(here, '../skins/default');
+const outDir = path.resolve(here, '../skins/bean');
 const FW = 128;
 const FH = 128;
 const CX = 64; // 몸 중심 x (anchor.x)

@@ -28,6 +28,7 @@
       "personas/**/*",
       "skins/skin.schema.json",
       "skins/default/**/*",
+      "skins/bean/**/*",
       "skins/claude-crab/**/*",
       "skins/gemini-mopi/**/*",
       "!**/*.map"

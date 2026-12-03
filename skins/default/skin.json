@@ -1,7 +1,7 @@
 {
   "$schema": "../skin.schema.json",
   "schemaVersion": 1,
-  "name": "default",
+  "name": "AiP 고양이",
   "author": "AIPet",
   "license": "TBD",
   "frameSize": { "w": 128, "h": 128 },
@@ -9,42 +9,34 @@
   "facing": "left",
   "flippable": true,
   "anchor": { "x": 64, "y": 124 },
-  "hitbox": { "x": 24, "y": 20, "w": 80, "h": 104 },
+  "hitbox": { "x": 14, "y": 26, "w": 102, "h": 98 },
   "animations": {
-    "idle":      { "sheet": "idle.png",      "frames": 6, "fps": 6,  "loop": true },
-    "walk":      { "sheet": "walk.png",      "frames": 8, "fps": 10, "loop": true, "moveSpeed": 60 },
-    "drag":      { "sheet": "drag.png",      "frames": 3, "fps": 6,  "loop": true },
-    "drop":      { "sheet": "drop.png",      "frames": 4, "fps": 10, "loop": false, "next": "idle" },
-    "sleep":     { "sheet": "sleep.png",     "frames": 4, "fps": 3,  "loop": true },
-    "think":     { "sheet": "think.png",     "frames": 6, "fps": 6,  "loop": true },
-    "work":      { "sheet": "work.png",      "frames": 8, "fps": 10, "loop": true },
-    "talk":      { "sheet": "talk.png",      "frames": 4, "fps": 8,  "loop": true },
-    "done":      { "sheet": "done.png",      "frames": 8, "fps": 10, "loop": false, "next": "idle" },
-    "attention": { "sheet": "attention.png", "frames": 6, "fps": 8,  "loop": true },
-    "error":     { "sheet": "error.png",     "frames": 6, "fps": 8,  "loop": false, "next": "idle" },
-    "react":     { "sheet": "react.png",     "frames": 5, "fps": 10, "loop": false, "next": "idle" },
-    "yawn":      { "sheet": "yawn.png",      "frames": 6, "fps": 8,  "loop": false, "next": "idle" },
-    "look_around": { "sheet": "look_around.png", "frames": 6, "fps": 6, "loop": false, "next": "idle" }
+    "idle": {"sheet":"idle.png","frames":24,"fps":8,"loop":true},
+    "walk": {"sheet":"walk.png","frames":16,"fps":20,"loop":true,"moveSpeed":50},
+    "drag": {"sheet":"drag.png","frames":8,"fps":8,"loop":true},
+    "fall": {"sheet":"fall.png","frames":6,"fps":12,"loop":true},
+    "drop": {"sheet":"drop.png","frames":8,"fps":14,"loop":false,"next":"idle"},
+    "jump": {"sheet":"jump.png","frames":8,"fps":12,"loop":false,"next":"idle"},
+    "sit": {"sheet":"sit.png","frames":12,"fps":6,"loop":true},
+    "sleep": {"sheet":"sleep.png","frames":16,"fps":5,"loop":true},
+    "wake": {"sheet":"wake.png","frames":14,"fps":13,"loop":false,"next":"idle"},
+    "think": {"sheet":"think.png","frames":16,"fps":7,"loop":true},
+    "work": {"sheet":"work.png","frames":8,"fps":12,"loop":true},
+    "talk": {"sheet":"talk.png","frames":8,"fps":10,"loop":true},
+    "done": {"sheet":"done.png","frames":14,"fps":13,"loop":false,"next":"idle"},
+    "attention": {"sheet":"attention.png","frames":12,"fps":10,"loop":true},
+    "error": {"sheet":"error.png","frames":12,"fps":7,"loop":false,"next":"idle"},
+    "react": {"sheet":"react.png","frames":12,"fps":10,"loop":false,"next":"idle"},
+    "yawn": {"sheet":"yawn.png","frames":12,"fps":8,"loop":false,"next":"idle"},
+    "look_around": {"sheet":"look_around.png","frames":18,"fps":7,"loop":false,"next":"idle"},
+    "groom": {"sheet":"groom.png","frames":18,"fps":9,"loop":false,"next":"idle"},
+    "nudge": {"sheet":"nudge.png","frames":18,"fps":8,"loop":true}
   },
-  "fallbacks": {
-    "talk": "think",
-    "attention": "think",
-    "error": "think",
-    "react": "done",
-    "drop": "idle",
-    "fall": "drag",
-    "run": "walk",
-    "sit": "idle",
-    "sleep": "idle",
-    "nudge": "talk",
-    "wake": "attention"
-  },
+  "fallbacks": { "run": "walk", "climb": "walk", "hang": "drag", "sit_on_window": "sit", "enter": "walk", "exit": "walk" },
   "randomActions": [
-    { "anim": "yawn",        "weight": 3, "cooldownSec": 120 },
-    { "anim": "look_around", "weight": 4, "cooldownSec": 60 }
+    { "anim": "look_around", "weight": 4, "cooldownSec": 60 },
+    { "anim": "groom", "weight": 3, "cooldownSec": 90 },
+    { "anim": "yawn", "weight": 2, "cooldownSec": 120 }
   ],
-  "door": { "sheet": "door.png", "frames": 10, "openFrames": 6, "frameSize": { "w": 128, "h": 128 }, "anchor": { "x": 64, "y": 124 }, "scale": 1 },
-  "effects": {
-    "exclaim": { "sheet": "fx_exclaim.png", "frames": 4, "fps": 8, "loop": true, "offset": { "x": 0, "y": -110 } }
-  }
+  "door": { "sheet": "door.png", "frames": 12, "openFrames": 7, "frameSize": { "w": 128, "h": 128 }, "anchor": { "x": 64, "y": 124 }, "scale": 1 }
 }
