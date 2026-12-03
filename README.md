@@ -104,7 +104,7 @@ npm run dist:debug   # 디버그판만:   dist/debug/AIPet-Setup-<버전>-debug.
   - 폴더 이름은 영문, 숫자, `-`, `_`만 쓸 수 있고(한글·공백 불가), 앱 내장 스킨과 이름이 같으면 내장 쪽이 우선합니다.
   - 스킨은 `skin.json`과 PNG만 읽으며 코드는 실행되지 않습니다. 외부에서 받은 스킨은 값의 범위(프레임 크기, 프레임 수, fps, 시트 경로)를 검사하고, 맞지 않으면 목록에 나타나지 않습니다. 이미 쓰는 스킨을 고쳤다면 앱을 다시 시작해야 반영됩니다.
   - 받은 스킨의 그림은 만든 사람에게 권리가 있습니다. 출처와 이용 조건을 확인하고 쓰세요.
-- `default` (**AiP 고양이**): 앱 아이콘의 배색(남색·민트·흰색)으로 그린 네 발 고양이입니다. 걷기·앉기·잠·기지개·작업 등 20가지 동작과 포털 문이 있습니다. `npx electron tools/aipcat/build.cjs`가 시트와 `skin.json`을 만듭니다(뼈대와 그리기는 `tools/aipcat/rig.js`, 자세와 동작은 `anims.js`, 포털은 `portal.js`). 시트를 직접 고치면 다시 생성할 때 덮어씁니다.
+- `default` (**스페이스 캣**): 앱 아이콘의 배색(남색·민트·흰색)으로 그린 네 발 고양이입니다. 걷기·앉기·잠·기지개·작업 등 20가지 동작과 포털 문이 있습니다. `npx electron tools/aipcat/build.cjs`가 시트와 `skin.json`을 만듭니다(뼈대와 그리기는 `tools/aipcat/rig.js`, 자세와 동작은 `anims.js`, 포털은 `portal.js`). 시트를 직접 고치면 다시 생성할 때 덮어씁니다.
 - `bean` (**콩**): 처음의 기본 스킨이던 살구색 콩 캐릭터와 나무 문입니다 (`node tools/gen-placeholder-skin.mjs`).
 - `claude-crab`: Claude 연결용 도트 게 캐릭터(32×32, 작가 Claude, CC0). 설치본에 함께 들어갑니다.
 - `gemini-mopi`: Gemini 연결용 도트 캐릭터(56×56, 팬 제작). 설치본에 함께 들어갑니다.

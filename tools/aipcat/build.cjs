@@ -1,4 +1,4 @@
-// 기본 스킨(AiP 고양이) 생성기. Electron의 캔버스를 이용하므로 electron으로 실행한다:
+// 기본 스킨(스페이스 캣) 생성기. Electron의 캔버스를 이용하므로 electron으로 실행한다:
 //   npx electron tools/aipcat/build.cjs
 // skins/default의 시트(*.png), 포털 문(door.png), skin.json을 만든다. (그리기: rig.js·anims.js·portal.js)
 // AIPCAT_PREVIEW_DIR를 주면 모든 프레임을 모아 놓은 확인용 그림(sheet-*.png)과 움직여 보는 preview.html도 만든다.
@@ -83,7 +83,7 @@ function skinJson(animations, door) {
   return `{
   "$schema": "../skin.schema.json",
   "schemaVersion": 1,
-  "name": "AiP 고양이",
+  "name": "스페이스 캣",
   "author": "AIPet",
   "license": "TBD",
   "frameSize": { "w": ${FRAME}, "h": ${FRAME} },
@@ -109,7 +109,7 @@ ${lines(ordered)}
 /** 시트를 CSS 없이 캔버스로 재생하는 확인용 페이지 */
 function previewHtml(sheets, animations, door) {
   const items = [...ORDER.map((n) => ({ name: n, url: sheets[n], ...animations[n] })), { name: 'door (포털)', url: sheets.door, frames: door.frames, door }];
-  return `<!doctype html><meta charset="utf-8"><title>AiP 고양이 동작 미리보기</title>
+  return `<!doctype html><meta charset="utf-8"><title>스페이스 캣 동작 미리보기</title>
 <style>body{margin:16px;font:14px "Malgun Gothic",sans-serif;background:#e9edf0;color:#0d1b24}body.dark{background:#1b1d22;color:#e9edf0}
 .grid{display:flex;flex-wrap:wrap;gap:12px}figure{margin:0;text-align:center;border:1px solid #8884;border-radius:8px;padding:6px}
 label{margin-right:16px}</style>
