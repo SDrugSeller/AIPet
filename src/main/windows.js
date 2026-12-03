@@ -24,7 +24,7 @@ import { createWindowWatcher } from './windowWatcher.js';
  *   preloadPath: string,
  *   rendererPath: string,
  *   debug: boolean,
- *   logging?: boolean,
+ *   isLogging?: () => boolean,
  *   log?: (tag: string, ...args: unknown[]) => void,
  *   store: ReturnType<typeof import('./store.js').createStore>,
  *   config: ReturnType<typeof import('./config.js').createConfig>,
@@ -35,7 +35,7 @@ import { createWindowWatcher } from './windowWatcher.js';
  *   attachments: ReturnType<typeof import('./attachments.js').createAttachmentStore>,
  * }} opts
  */
-export function createOverlayManager({ preloadPath, rendererPath, debug, logging = false, log = () => {}, store, config, loadSkin, getMenuTemplate, openSettings, getToolSetup = () => null, attachments }) {
+export function createOverlayManager({ preloadPath, rendererPath, debug, isLogging = () => false, log = () => {}, store, config, loadSkin, getMenuTemplate, openSettings, getToolSetup = () => null, attachments }) {
   /** @type {Map<number, BrowserWindow>} displayId → 오버레이 창 */
   const windows = new Map();
 
@@ -401,7 +401,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
       area: (displayId) => areaOf(pet, displayId),
       emit: () => {
         const p = pet.engine.pet;
-        if (logging && !p.dragging) {
+        if (isLogging() && !p.dragging) {
           const k = `${p.anim}|${p.display}`;
           if (k !== lastPetKey) {
             lastPetKey = k;
@@ -584,22 +584,19 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     win.setAlwaysOnTop(true, 'screen-saver');
     setClickThrough(win, true); // 기본은 클릭 통과
     cursorSent.delete(display.id);
-    if (logging) {
-      win.on('focus', () => log('focus', 'window', display.id, 'GOT focus'));
-      win.on('blur', () => log('focus', 'window', display.id, 'LOST focus'));
-      log('window', '오버레이 창 만듦', display.id, JSON.stringify(display.bounds), `@${display.scaleFactor}x`);
-    }
+    // log는 동작 로그가 꺼져 있으면 아무것도 하지 않는다. 설정에서 도중에 켤 수 있어 항상 연결해 둔다.
+    win.on('focus', () => log('focus', 'window', display.id, 'GOT focus'));
+    win.on('blur', () => log('focus', 'window', display.id, 'LOST focus'));
+    log('window', '오버레이 창 만듦', display.id, JSON.stringify(display.bounds), `@${display.scaleFactor}x`);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.once('ready-to-show', () => {
       applyBounds(win, display.bounds);
       if (visible && !suspended) win.showInactive();
     });
-    if (logging) {
-      win.webContents.on('console-message', (e) => log('renderer', display.id, e.message));
-      win.webContents.on('did-fail-load', (_e, code, desc) => log('error', 'load fail', display.id, code, desc));
-      win.webContents.on('render-process-gone', (_e, d) => log('error', 'renderer gone', display.id, d.reason));
-    }
+    win.webContents.on('console-message', (e) => log('renderer', display.id, e.message));
+    win.webContents.on('did-fail-load', (_e, code, desc) => log('error', 'load fail', display.id, code, desc));
+    win.webContents.on('render-process-gone', (_e, d) => log('error', 'renderer gone', display.id, d.reason));
     if (debug) {
       // AIPET_CAPTURE_DIR 지정 시 몇 초 뒤 각 창의 렌더링 결과를 PNG로 저장 (검증용)
       if (process.env.AIPET_CAPTURE_DIR) {
@@ -656,7 +653,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     const id = findDisplayId(e.sender);
     const bounds = id === null ? null : boundsOf(id);
     if (!bounds) throw new Error('알 수 없는 창');
-    return { displayId: id, bounds, pets: [...pets.values()].map(descriptor), debug, logging };
+    return { displayId: id, bounds, pets: [...pets.values()].map(descriptor), debug, logging: isLogging() };
   });
 
   ipcMain.on('pet:click', (e, petId) => {
@@ -700,7 +697,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     const pet = petOf(e, petId);
     if (!pet || !pet.host.isOpen) return;
     focusPetId = pet.id;
-    if (logging) {
+    if (isLogging()) {
       // 입력칸 클릭과 그 뒤의 포커스 결과를 짝지어 남긴다 (none이면 포커스가 앱 밖의 다른 창에 있다)
       const owner = () => (BrowserWindow.getFocusedWindow() ? `overlay ${findDisplayId(BrowserWindow.getFocusedWindow()?.webContents ?? e.sender)}` : 'none(다른 앱)');
       const win = windows.get(findDisplayId(e.sender) ?? -1);
@@ -730,7 +727,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     const id = findDisplayId(e.sender);
     if (id === null || typeof interactive !== 'boolean') return;
     const win = windows.get(id);
-    if (win && !win.isDestroyed()) setClickThrough(win, !interactive);
+    if (win && !win.isDestroyed()) {
+      log('input', id, interactive ? '클릭 받기' : '클릭 통과');
+      setClickThrough(win, !interactive);
+    }
   });
 
   // 드래그 중 좌표는 렌더러의 clientX/Y 대신 main의 커서 좌표를 쓴다.
@@ -764,7 +764,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     if (!pet) return stopDrag();
     const p = pet.engine.pet;
     const c = screen.getCursorScreenPoint();
-    if (logging) dragDiag(c, p);
+    if (isLogging()) dragDiag(c, p);
     const before = { x: p.x, y: p.y, display: p.display };
     // 펫은 커서가 있는 모니터로 옮겨 간다 (커서와 같은 모니터 좌표계에서 계산).
     p.display = screen.getDisplayNearestPoint(c).id;
@@ -910,7 +910,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
               pet.metrics,
             )
           : null;
-      if (logging && rect && info) {
+      if (isLogging() && rect && info) {
         log('window', pet.id, info.proc, JSON.stringify(rect), '→', perch ? `올라갈 수 있음 top=${perch.top} display=${perch.display}` : '올라갈 수 없음');
       }
       pet.engine.setTarget(perch);
@@ -1033,6 +1033,15 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, logging
     },
     isVisible: () => visible,
     setVisible,
+
+    /** 동작 로그를 켜고 끄거나 위치를 바꿨다: 오버레이 창에 알리고, 새 로그에 지금 펫 상태를 남긴다 */
+    loggingChanged() {
+      sendAll('overlay:logging', isLogging());
+      for (const p of pets.values()) {
+        const s = p.engine.pet;
+        log('pet', p.id, s.anim, `display=${s.display}`, `x=${Math.round(s.x)}`, `y=${Math.round(s.y)}`);
+      }
+    },
 
     /**
      * 설치/로그인이 끝났을 때 그 연결의 펫이 말풍선으로 알린다 (설정 창을 닫고 기다린 사용자를 위해).

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { findCodexBinary } from './agent/codexCliAdapter.js';
 import { createAttachmentStore } from './attachments.js';
 import { createConfig } from './config.js';
-import { createLogger } from './logger.js';
+import { createLogControl } from './logControl.js';
 import { buildMenuTemplate } from './menu.js';
 import { createPersonaStore } from './personas.js';
 import { createSettingsWindow } from './settingsWindow.js';
@@ -42,21 +42,36 @@ if (!app.requestSingleInstanceLock()) {
     } catch {
       // 버전을 몰라도 동작에는 영향이 없다
     }
-    // debug: 개발용 점검(히트박스 표시, 시험용 환경변수). logging: 동작 로그 파일. 디버그 빌드는 로그만 켠다.
+    // debug: 개발용 점검(히트박스 표시, 시험용 환경변수). 동작 로그는 디버그 빌드에서는 항상, 일반 빌드에서는 설정에서 켠 때 남긴다.
     const debug = process.env.AIPET_DEBUG === '1';
-    const logging = debug || pkg.aipetBuild === 'debug';
-    const logDir = path.join(userData, 'logs');
-    const logger = logging ? createLogger({ file: path.join(logDir, 'aipet.log') }) : null;
-    /** @param {string} tag @param {...unknown} args */
-    const log = (tag, ...args) => logger?.log(tag, ...args);
-    if (logger) {
-      const displays = screen.getAllDisplays().map((d) => `${d.id}:${d.bounds.x},${d.bounds.y} ${d.bounds.width}x${d.bounds.height} @${d.scaleFactor}x`);
-      log('start', `AIPet ${pkg.version ?? '?'} (${pkg.aipetBuild === 'debug' ? '디버그 빌드' : '환경변수 디버그'})`, `electron ${process.versions.electron}`, `${os.type()} ${os.release()}`, app.isPackaged ? 'packaged' : 'dev');
-      log('start', '모니터', displays.join(' | '));
-      process.on('uncaughtException', (e) => log('error', 'uncaughtException', e?.stack ?? e));
-      process.on('unhandledRejection', (e) => log('error', 'unhandledRejection', e instanceof Error ? (e.stack ?? e.message) : e));
-      app.on('before-quit', () => log('exit', '종료'));
-    }
+    const debugBuild = pkg.aipetBuild === 'debug';
+    const store = createStore({ file: path.join(userData, 'settings.json'), safeStorage });
+    const logs = createLogControl({
+      defaultDir: path.join(userData, 'logs'),
+      forced: debug || debugBuild,
+      settings: () => store.get().diagnostics,
+      onOpen: (write) => {
+        const displays = screen.getAllDisplays().map((d) => `${d.id}:${d.bounds.x},${d.bounds.y} ${d.bounds.width}x${d.bounds.height} @${d.scaleFactor}x`);
+        const mode = debugBuild ? '디버그 빌드' : debug ? '환경변수 디버그' : '설정에서 켬';
+        write('start', `AIPet ${pkg.version ?? '?'} (${mode})`, `electron ${process.versions.electron}`, `${os.type()} ${os.release()}`, app.isPackaged ? 'packaged' : 'dev');
+        write('start', '모니터', displays.join(' | '));
+      },
+    });
+    const log = logs.log;
+    // 디버그에서는 예외가 나도 기록하고 계속 실행한다. 일반판은 기록만 하고 앱의 원래 오류 처리를 바꾸지 않는다.
+    process.on(debug || debugBuild ? 'uncaughtException' : 'uncaughtExceptionMonitor', (/** @type {Error} */ e) => log('error', 'uncaughtException', e?.stack ?? e));
+    process.on('unhandledRejection', (e) => log('error', 'unhandledRejection', e instanceof Error ? (e.stack ?? e.message) : e));
+    app.on('before-quit', () => log('exit', '종료'));
+    /** 로그 폴더를 연다 (아직 없으면 만든다) */
+    const openLogFolder = async () => {
+      const { dir } = logs.state();
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch {
+        // 만들 수 없으면 openPath가 실패한다
+      }
+      await shell.openPath(dir);
+    };
 
     // 사용자가 추가하는 스킨 폴더: userData/skins/<이름>/skin.json (설정 창에서 폴더를 열 수 있다)
     const userSkins = path.join(userData, 'skins');
@@ -67,7 +82,6 @@ if (!app.requestSingleInstanceLock()) {
     }
     configureSkinRoots(userSkins);
 
-    const store = createStore({ file: path.join(userData, 'settings.json'), safeStorage });
     // 말투 파일: userData/personas/*.txt (처음에는 저장소의 personas/ 내용으로 채운다)
     const personas = createPersonaStore({
       dir: path.join(userData, 'personas'),
@@ -115,7 +129,7 @@ if (!app.requestSingleInstanceLock()) {
           store.update({ connections: store.get().connections.map((c) => (c.id === connectionId ? { ...c, persona: personaId } : c)) }),
         openSettings: (tab) => settings.open(tab),
         refreshAll: manager.refreshAll,
-        openLogs: logger ? () => void shell.openPath(logDir) : undefined,
+        openLogs: logs.enabled() ? () => void openLogFolder() : undefined,
       });
 
     // 대화에 첨부한 파일의 복사본: 앱을 켤 때 남아 있는 것(PC가 대화 도중 꺼졌을 때 등)을 지우고, 끌 때도 지운다.
@@ -128,7 +142,7 @@ if (!app.requestSingleInstanceLock()) {
       preloadPath: path.join(here, '../preload/preload.cjs'),
       rendererPath: path.join(here, '../renderer/index.html'),
       debug,
-      logging,
+      isLogging: logs.enabled,
       log,
       store,
       config,
@@ -149,6 +163,7 @@ if (!app.requestSingleInstanceLock()) {
       preloadPath: path.join(here, '../preload/settingsPreload.cjs'),
       htmlPath: path.join(here, '../settings/index.html'),
       packaged: app.isPackaged,
+      logs: { state: logs.state, openFolder: openLogFolder },
     });
 
     // 트레이 아이콘은 첫 번째 연결의 스킨으로 만든다. 불러오지 못하면 기본 스킨을 쓴다.
@@ -172,6 +187,7 @@ if (!app.requestSingleInstanceLock()) {
     store.onChange((s) => {
       // 개발 중(electron.exe 직접 실행)에는 시작 프로그램에 등록하지 않는다.
       if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.general.launchAtLogin });
+      if (logs.sync()) manager.loggingChanged(); // 동작 로그를 켜고 끄거나 폴더를 바꿨다: 바로 반영한다
       settings.pushState();
     });
     manager.onStatus(() => settings.pushState());

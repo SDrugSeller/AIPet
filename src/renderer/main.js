@@ -4,6 +4,7 @@
 // 펫은 연결 하나당 한 마리이고, 각 펫은 자기 모니터의 창에서만(isHome) 그려진다.
 import { alphaAt, doorFrameAt, doorOpenness, positionAt } from '../shared/motion.js';
 import { createChat, refocusActiveChat } from './chat.js';
+import { createCursorGate, createStuckWatch } from '../shared/cursorFallback.js';
 
 /** @type {any} */
 const api = /** @type {any} */ (window).aipet;
@@ -12,7 +13,7 @@ const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
 const layer = /** @type {HTMLElement} */ (document.getElementById('layer'));
 const template = /** @type {HTMLTemplateElement} */ (document.getElementById('pet-ui'));
 
-const { displayId, bounds: initialBounds, pets: initialPets, debug, logging } = await api.init();
+const { displayId, bounds: initialBounds, pets: initialPets, debug, logging: initialLogging } = await api.init();
 
 let origin = { x: initialBounds.x, y: initialBounds.y };
 
@@ -371,6 +372,7 @@ function wantsMouse(x, y) {
 
 function loop() {
   const now = Date.now();
+  watchStuck();
   // 펫이 걸어 다니므로 포인터가 가만히 있어도 호버 여부가 바뀔 수 있다.
   if (!dragging && !pressed && lastPointer) setInteractive(wantsMouse(lastPointer.x, lastPointer.y));
   render(now);
@@ -384,15 +386,35 @@ function loop() {
 // --- 입력: 펫/말풍선 위에서만 마우스를 받고, 그 외에는 클릭 통과 ---
 // 펫을 누른 뒤 거의 움직이지 않고 떼면 "클릭"(대화창 토글), 일정 거리 이상 움직이면 "드래그".
 
-/** 마지막으로 마우스 이동 이벤트를 받은 시각. 이벤트가 정상적으로 오는 동안에는 main이 읽어 준 커서 위치를 쓰지 않는다. */
-let lastRealMove = -Infinity;
-
-/** 디버그 전용: 드래그 수명 주기 기록 @param {...any} a */
+// --- 동작 로그(진단) ---
+/** 설정에서 도중에 켜고 끌 수 있다 */
+let logging = initialLogging;
+api.onLogging((/** @type {boolean} */ v) => (logging = v));
+/** 드래그 수명 주기 기록 @param {...any} a */
 const dlog = (...a) => logging && console.log('[drag:renderer]', ...a);
+/** 클릭이 먹지 않는 상황을 알아보기 위한 기록 @param {...any} a */
+const ilog = (...a) => logging && console.log('[input:renderer]', ...a);
 let noButtonLogged = false;
+/** 이번에 버튼을 누르는 것을 이 창이 받았는가 (누름 없이 떼기만 오는 일을 알아챈다) */
+let sawDown = false;
+window.addEventListener('pointerdown', () => (sawDown = true), true);
+window.addEventListener('pointerup', () => (sawDown = false));
+window.addEventListener('pointercancel', () => (sawDown = false));
+
+/** main이 읽어 준 가장 최근 커서 위치(이 창 로컬). 창 밖이면 null @type {{ x: number, y: number } | null} */
+let polled = null;
+const stuck = createStuckWatch();
+/** 커서가 펫(말풍선) 위에 있는데 클릭 통과 상태가 이어지면 남긴다: 이때의 클릭은 아래 창으로 넘어간다 */
+function watchStuck() {
+  const bad = !!logging && !interactive && !dragging && !pressed && !!polled && wantsMouse(polled.x, polled.y);
+  if (!stuck(bad, performance.now()) || !polled) return;
+  const known = lastPointer ? `${Math.round(lastPointer.x)},${Math.round(lastPointer.y)}` : '없음';
+  const since = gate.sinceRealMove();
+  ilog('커서가 펫 위인데 클릭 통과 상태', `커서=${Math.round(polled.x)},${Math.round(polled.y)}`, `앱이 아는 위치=${known}`, `마지막 이동 알림=${Number.isFinite(since) ? `${Math.round(since)}ms 전` : '없음'}`);
+}
 
 window.addEventListener('pointermove', (e) => {
-  lastRealMove = performance.now();
+  gate.realMove();
   lastPointer = { x: e.clientX, y: e.clientY };
   if ((pressed || dragging) && e.buttons === 0 && !noButtonLogged) {
     noButtonLogged = true;
@@ -408,21 +430,28 @@ window.addEventListener('pointermove', (e) => {
 
 // 보조 경로: 클릭 통과 중에 마우스 이동 이벤트가 오지 않으면(Windows가 마우스 훅을 떼어 낸 경우) main이 읽어 준 커서 위치로
 // 펫 위인지 판단한다. 이게 없으면 펫이 마우스가 올라온 줄 모르고 모든 클릭이 아래 창으로 새어 나간다.
-api.onCursor((/** @type {{ x: number, y: number } | null} */ c) => {
-  if (performance.now() - lastRealMove < 200) return; // 정상 경로가 동작 중이다
-  if (!c) {
-    if (lastPointer) {
-      lastPointer = null;
-      if (!dragging && !pressed) setInteractive(false);
+// 정상 알림 직후에 읽어 준 위치는 잠시 보관했다가, 새 알림이 없으면 쓴다 (버리면 그 직후에 커서가 멈춘 자리를 모르게 된다).
+const gate = createCursorGate({
+  /** @param {{ x: number, y: number } | null} at 이 창 로컬 좌표 */
+  apply(at) {
+    if (!at) {
+      if (lastPointer) {
+        lastPointer = null;
+        if (!dragging && !pressed) setInteractive(false);
+      }
+      return;
     }
-    return;
-  }
-  lastPointer = { x: c.x - origin.x, y: c.y - origin.y };
-  if (!dragging && !pressed) {
-    const want = wantsMouse(lastPointer.x, lastPointer.y);
-    if (logging && want !== interactive) console.log('[cursor-fallback]', want ? '펫 위: 마우스 받기' : '펫 밖: 클릭 통과');
-    setInteractive(want);
-  }
+    lastPointer = at;
+    if (!dragging && !pressed) {
+      const want = wantsMouse(at.x, at.y);
+      if (logging && want !== interactive) console.log('[cursor-fallback]', want ? '펫 위: 마우스 받기' : '펫 밖: 클릭 통과');
+      setInteractive(want);
+    }
+  },
+});
+api.onCursor((/** @type {{ x: number, y: number } | null} */ c) => {
+  polled = c ? { x: c.x - origin.x, y: c.y - origin.y } : null;
+  gate.cursor(polled);
 });
 
 window.addEventListener('blur', () => dlog('window blur', 'pressed=', !!pressed, 'dragging=', dragging));
@@ -440,7 +469,10 @@ canvas.addEventListener('mousedown', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const p = topPetAt(e.clientX, e.clientY);
-  if (!p) return;
+  if (!p) {
+    ilog('눌렀지만 그 자리에 펫이 없음', `client=${e.clientX},${e.clientY}`);
+    return;
+  }
   noButtonLogged = false;
   dlog('pointerdown', p.id, `client=${e.clientX},${e.clientY}`, 'buttons=', e.buttons);
   pressed = { petId: p.id, x: e.clientX, y: e.clientY };
@@ -453,6 +485,9 @@ canvas.addEventListener('pointerdown', (e) => {
 
 /** @param {PointerEvent} e @param {boolean} cancelled */
 function release(e, cancelled) {
+  if (e.type === 'pointerup' && e.button === 0 && !sawDown && !pressed && !dragging) {
+    ilog('누름 없이 떼기만 도착', topPetAt(e.clientX, e.clientY)?.id ?? '펫 밖', `client=${e.clientX},${e.clientY}`);
+  }
   if (pressed || dragging) dlog('release', e.type, 'cancelled=', cancelled, `client=${e.clientX},${e.clientY}`, 'buttons=', e.buttons, 'dragging=', dragging);
   const wasDragging = dragging;
   const clicked = pressed && !dragging && !cancelled ? pressed.petId : null;

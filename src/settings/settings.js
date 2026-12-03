@@ -1112,6 +1112,27 @@ $('#pickDir').addEventListener('click', async () => {
 
 $('#resetDir').addEventListener('click', () => save(toPatch('permissions.workDir', '')));
 
+// ---------------------------------------------------------------- 동작 로그 (일반 탭)
+
+$('#logDirPick').addEventListener('click', async () => {
+  const dir = await api.pickDir();
+  if (dir) save(toPatch('diagnostics.logDir', dir));
+});
+$('#logDirReset').addEventListener('click', () => save(toPatch('diagnostics.logDir', '')));
+$('#logOpen').addEventListener('click', () => api.logsOpenFolder());
+
+function renderLogs() {
+  const l = state.logs;
+  const on = /** @type {HTMLInputElement} */ ($('#logOn'));
+  // 디버그판은 설정과 상관없이 남긴다
+  on.checked = l.enabled;
+  on.disabled = l.forced;
+  $('#logNote').textContent = l.forced ? '(디버그판은 항상 남겨요)' : '';
+  $('#logDir').textContent = l.custom ? l.dir : `${l.dir}  (기본)`;
+  /** @type {HTMLButtonElement} */ ($('#logDirReset')).disabled = !state.settings.diagnostics.logDir;
+  $('#logProblem').textContent = l.problem;
+}
+
 // ---------------------------------------------------------------- 권한 탭: 에이전트를 고르면 그 에이전트의 옵션만 보여 준다
 
 /** 권한 옵션이 같은 종류끼리 하나의 화면(.permPanel[data-perm])을 쓴다 */
@@ -1193,6 +1214,7 @@ function render() {
   renderSkinAdd();
   renderTuning();
   renderReminders();
+  renderLogs();
 
   // 먼저 말 걸기를 끄면 하위 항목을 회색으로 비활성화한다
   const spOn = !!s.spontaneous.enabled;

@@ -321,6 +321,30 @@
             <input type="number" min="1" max="10" data-path="attachments.maxFiles" />
           </label>
         </section>
+        <section id="logSection">
+          <h2>동작 로그</h2>
+          <p class="muted">
+            클릭이 안 먹는 것처럼 문제가 있을 때 원인을 찾기 위한 기록이에요. 켜면 바로 남기기 시작하고, 이 PC에만 저장돼요(앱이 어디로 보내지 않아요).
+          </p>
+          <label class="row">
+            <input type="checkbox" id="logOn" data-path="diagnostics.logging" /> 동작 로그 남기기
+            <span class="muted" id="logNote"></span>
+          </label>
+          <div class="field">저장 폴더
+            <code id="logDir"></code>
+            <div class="inline">
+              <button type="button" id="logDirPick">변경…</button>
+              <button type="button" id="logDirReset">기본값</button>
+              <button type="button" id="logOpen">폴더 열기</button>
+            </div>
+          </div>
+          <p class="reason" id="logProblem"></p>
+          <p class="muted">
+            <code>aipet.log</code> 파일에 마우스를 누르고 끈 위치, 펫의 동작, 사용 중인 창의 프로그램 이름과 위치, 연결 상태와 오류가 남아요.
+            <strong>대화 내용과 도구에 넣은 내용은 남기지 않아요.</strong> 오류 문구에는 파일 경로가 섞일 수 있으니 다른 사람에게 보내기 전에 확인해 주세요.
+            1MB를 넘으면 <code>aipet.1.log</code>로 넘기므로 최대 약 2MB예요.
+          </p>
+        </section>
       </div>
 
       <footer><span id="saved" aria-live="polite"></span></footer>

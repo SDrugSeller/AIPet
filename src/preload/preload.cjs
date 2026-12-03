@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('aipet', {
   noticeAction: (/** @type {string} */ petId, /** @type {'open' | 'close' | 'settings' | 'install'} */ a) => ipcRenderer.send('notice:action', petId, a),
 
   /** 펫 목록이 바뀌었다 (연결 추가/삭제/켜기/끄기, 이름·스킨 변경) */
+  /** 동작 로그가 켜지거나 꺼졌다 */
+  onLogging: (/** @type {(on: boolean) => void} */ cb) => on('overlay:logging', cb),
   onPetsSync: (/** @type {(list: any[]) => void} */ cb) => on('pets:sync', cb),
   onPetState: (/** @type {(s: any) => void} */ cb) => on('pet:state', cb),
   onBounds: (/** @type {(b: any) => void} */ cb) => on('overlay:bounds', cb),

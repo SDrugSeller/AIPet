@@ -66,7 +66,7 @@ export function buildMenuTemplate({ petId, isVisible, setVisible, isDnd, setDnd,
     ...shown.map(personaMenu),
     { type: 'separator' },
     { label: '설정…', click: () => openSettings() },
-    ...(openLogs ? [{ label: '동작 로그 폴더 열기 (디버그 빌드)', click: openLogs }] : []),
+    ...(openLogs ? [{ label: '동작 로그 폴더 열기', click: openLogs }] : []),
     { label: '종료', click: () => app.quit() },
   ];
 }

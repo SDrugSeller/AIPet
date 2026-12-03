@@ -21,9 +21,10 @@ import { claudeCandidates, codexCandidates, diagnose, geminiCandidates } from '.
  *   preloadPath: string,
  *   htmlPath: string,
  *   packaged: boolean,
+ *   logs: { state: () => ReturnType<ReturnType<typeof import('./logControl.js').createLogControl>['state']>, openFolder: () => Promise<void> },
  * }} opts
  */
-export function createSettingsWindow({ store, config, personas, manager, tools, userDataDir, preloadPath, htmlPath, packaged }) {
+export function createSettingsWindow({ store, config, personas, manager, tools, userDataDir, preloadPath, htmlPath, packaged, logs }) {
   /** @type {BrowserWindow | null} */
   let win = null;
   /** 열 때 먼저 보여 줄 탭 */
@@ -51,6 +52,8 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
       },
       keyFromEnv: { openai: !!process.env.AIPET_OPENAI_KEY, anthropic: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) },
       packaged,
+      /** 동작 로그의 상태 (켜짐, 저장 폴더) */
+      logs: logs.state(),
       /** 앱이 대신 하는 설치/로그인의 진행 상태 */
       tools: tools.state(),
     };
@@ -232,6 +235,12 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
     if (!fromSettings(e) || !win) return null;
     const r = await dialog.showOpenDialog(win, { title: '폴더 선택', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
+
+  ipcMain.handle('settings:logs-open-folder', async (e) => {
+    if (!fromSettings(e)) return null;
+    await logs.openFolder();
+    return true;
   });
 
   // --- 말투 파일 ---

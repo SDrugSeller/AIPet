@@ -92,6 +92,12 @@ export const DEFAULTS = {
     /** "Codex를 찾지 못했어요. 설치할까요?" 말풍선을 이미 한 번 보여 줬다 (설정의 연결 카드에는 버튼이 늘 있다) */
     installOffered: false,
   },
+  /** 문제를 알아보기 위한 동작 로그 (디버그판은 이 설정과 상관없이 남긴다) */
+  diagnostics: {
+    logging: false,
+    /** 로그를 저장할 폴더. 비어 있으면 앱 데이터 폴더의 logs */
+    logDir: '',
+  },
 };
 
 // --- 검증 ---
@@ -161,6 +167,7 @@ const SPEC = {
     petSocial: isBool,
     installOffered: isBool,
   },
+  diagnostics: { logging: isBool, logDir: str(1000) },
 };
 
 /**

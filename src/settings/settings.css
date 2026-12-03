@@ -147,6 +147,16 @@ h2 {
 }
 
 .info:empty,
+/* 로그 폴더 경로: 길어도 전부 보이게 줄을 바꾼다 */
+#logDir {
+  display: block;
+  margin: 4px 0 6px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  /* 고정폭 글꼴은 한글 Windows에서 역슬래시를 원화 기호로 보여 준다 */
+  font-family: 'Segoe UI', sans-serif;
+}
+
 .reason:empty {
   display: none;
 }

@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld('aipetSettings', {
   /** 연결 하나의 원인을 진단한다 (후보 실행 파일 실행, 로그인, 폴더, 인터넷) */
   diagnose: (/** @type {string} */ connectionId) => invoke('settings:diagnose', connectionId),
 
+  /** 동작 로그가 저장되는 폴더를 연다 */
+  logsOpenFolder: () => invoke('settings:logs-open-folder'),
+
   // 말투 파일
   personaRead: (/** @type {string} */ id) => invoke('settings:persona-read', id),
   personaSave: (/** @type {string} */ id, /** @type {string} */ text) => invoke('settings:persona-save', id, text),
