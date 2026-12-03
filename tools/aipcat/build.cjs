@@ -166,7 +166,7 @@ app.whenReady().then(async () => {
       fs.mkdirSync(previewDir, { recursive: true });
       for (const [name, url] of Object.entries(sheets)) {
         const frames = name === 'door' ? door.frames : animations[name].frames;
-        const bg = name === 'door' ? '#9AA7B4' : '#E9EDF0';
+        const bg = name === 'door' ? '#2A2D35' : '#E9EDF0';
         save(path.join(previewDir, `sheet-${name}.png`), await run(`contact(${JSON.stringify(url)}, ${frames}, ${JSON.stringify(bg)})`));
       }
       fs.writeFileSync(path.join(previewDir, 'preview.html'), previewHtml(sheets, animations, door));
