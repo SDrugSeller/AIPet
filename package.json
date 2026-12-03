@@ -1,6 +1,6 @@
 {
   "name": "aipet",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "화면 위에 떠다니는 AI 에이전트 연동 데스크톱 펫",
   "private": true,
   "type": "module",
@@ -18,7 +18,10 @@
   "build": {
     "appId": "com.aipet.app",
     "productName": "AIPet",
-    "directories": { "output": "dist", "buildResources": "build" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "files": [
       "package.json",
       "src/**/*",
@@ -30,7 +33,14 @@
       "!**/*.map"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
