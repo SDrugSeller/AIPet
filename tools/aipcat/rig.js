@@ -9,6 +9,7 @@ const Rig = (() => {
   const WHITE = '#FFFFFF';
   const FARW = '#CFEFE4'; // 먼 쪽 흰 발
   const PINK = '#FF9DB0'; // 혀
+  const IRIS = ['#E2FFC4', '#1FB489']; // 눈동자: 가운데 연두 → 가장자리 청록
   const LINE = 1.3; // 테두리 두께 (128px 프레임 기준)
 
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -248,7 +249,42 @@ const Rig = (() => {
   const SKULL = `M -29 -3 C -28 -18, -17 -23, -5 -23 L 5 -23 C 17 -23, 28 -18, 29 -3
     C 30 14, 16 23, -1 23 C -18 23, -30 14, -29 -3 Z`;
 
-  /** 단색의 비스듬한 아몬드 눈: 바깥쪽 끝이 올라간다. 감으면 곡선 한 줄 */
+  function dot(c, x, y, r, color) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  /**
+   * 눈 안쪽: 남색 테를 남기고 채운 홍채, 위아래가 뾰족한 도톰한 세로 동공, 반사광 두 점.
+   * 동공과 반사광은 눈이 기울어도 곧게 서고, 빛은 두 눈 모두 같은 쪽(왼쪽 위)에 맺힌다.
+   * c는 눈 모양을 그린 좌표(기울이고 좌우를 맞춘 상태)여야 한다.
+   */
+  function paintIris(c, shape, side, tilt, w, h) {
+    c.save();
+    c.clip(shape);
+    c.save();
+    c.scale(0.84, 0.8);
+    const g = c.createRadialGradient(0, 0.8, 0.5, 0, 0, w);
+    g.addColorStop(0, IRIS[0]);
+    g.addColorStop(1, IRIS[1]);
+    c.fillStyle = g;
+    c.fill(shape);
+    c.restore();
+
+    c.scale(-side, 1);
+    c.rotate(-tilt); // 여기부터는 눈 중심에서 본 머리 기준 방향
+    const x = -0.7;
+    const tall = h * 0.98;
+    c.fillStyle = INK;
+    c.fill(P(`M ${x} ${-tall} Q ${x + 6.2} 0 ${x} ${tall} Q ${x - 6.2} 0 ${x} ${-tall} Z`));
+    dot(c, x - 1.9, -h * 0.36, 1.45, WHITE);
+    dot(c, x + 1.7, h * 0.36, 0.65, WHITE);
+    c.restore();
+  }
+
+  /** 비스듬한 아몬드 눈: 바깥쪽 끝이 올라간다. 감으면 곡선 한 줄 */
   function drawEye(c, x, y, side, eyes, narrow) {
     const sad = eyes.mood === 'sad';
     const wide = eyes.mood === 'wide' ? 1.12 : 1;
@@ -270,8 +306,10 @@ const Rig = (() => {
     } else {
       // 바깥쪽 끝(side 방향)이 뾰족하게 올라가고 안쪽이 둥글다
       c.scale(-side, 1);
+      const shape = P(`M ${-w} 0 C ${-w * 0.7} ${-h * 1.25}, ${w * 0.55} ${-h * 1.15}, ${w} 0 C ${w * 0.55} ${h * 1.05}, ${-w * 0.7} ${h * 1.1}, ${-w} 0 Z`);
       c.fillStyle = INK;
-      c.fill(P(`M ${-w} 0 C ${-w * 0.7} ${-h * 1.25}, ${w * 0.55} ${-h * 1.15}, ${w} 0 C ${w * 0.55} ${h * 1.05}, ${-w * 0.7} ${h * 1.1}, ${-w} 0 Z`));
+      c.fill(shape);
+      paintIris(c, shape, side, tilt, w, h);
     }
     c.restore();
   }
