@@ -20,6 +20,8 @@ const RANDOM_ACTION_CHANCE = 0.3;
 /** 자는 펫을 깨우러 가서 도착한 뒤 깨우는 손짓(nudge)을 시작해 실제로 닿기까지, 그리고 닿은 뒤 마무리까지 */
 const NUDGE_HIT_MS = 1200;
 const NUDGE_REST_MS = 1100;
+/** 커서 옆에 설 때 몸(히트박스)과 커서 사이에 두는 거리: 펫이 커서 밑으로 와서 클릭을 가로채지 않게 */
+const CURSOR_GAP = 14;
 /** 깨어나는 모션(wake) 길이 */
 const WAKE_MS = 1100;
 
@@ -168,6 +170,10 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
 
   const canVisitNow = () =>
     !visiting && !hold && !agentAnim && !perched && !pet.dragging && !traveling && !pendingTravel && (pet.anim === 'idle' || pet.anim === 'walk');
+
+  /** 커서에 다가가 장난칠 만큼 한가한가: 바닥이나 창 위에서 가만히 있거나 걷는 중이고, 잠·대화·에이전트·드래그·이동과 무관할 때 */
+  const canPlayNow = () =>
+    !visiting && !hold && !agentAnim && !drowsy && !pet.dragging && !traveling && !pendingTravel && ['idle', 'walk', 'sit'].includes(pet.anim) && !headingToBed();
 
   /** @param {'done' | 'skipped' | 'cancelled'} reason */
   function endVisit(reason) {
@@ -439,6 +445,50 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     });
   }
 
+  // --- 커서에 다가가 장난치기 ---
+
+  /** 발이 x1에 있을 때 몸(히트박스)이 점 (cx, cy)를 덮는가 @param {number} x1 @param {number} cx @param {number} cy */
+  const covers = (x1, cx, cy) => cx >= x1 - bodyLeft && cx <= x1 + bodyRight && cy >= pet.y - bodyUp && cy <= pet.y;
+
+  /**
+   * 커서(cx, cy) 옆으로 걸어가 그쪽을 보고 톡톡 친다(nudge, 없으면 두리번, 그것도 없으면 바라보기만).
+   * 커서 밑으로는 가지 않는다. 이미 커서가 몸 위나 바로 위쪽에 있으면 제자리에서 한다.
+   * @param {{ x: number, y: number, onEnd?: (reason: 'done' | 'skipped' | 'cancelled') => void }} opts
+   */
+  function playWithCursor({ x: cx, y: cy, onEnd }) {
+    if (disposed || !canPlayNow()) return false;
+    const a = standArea();
+    if (!a) return false;
+    settle();
+    let x1 = pet.x;
+    if (cx < pet.x - bodyLeft || cx > pet.x + bodyRight) {
+      // 커서가 몸 옆쪽: 몸의 가장자리가 커서에서 CURSOR_GAP만큼 떨어진 곳까지 간다
+      x1 = clamp(cx > pet.x ? cx - bodyRight - CURSOR_GAP : cx + bodyLeft + CURSOR_GAP, a.left, a.right);
+      if (covers(x1, cx, cy)) x1 = pet.x; // 화면 끝이라 옆에 설 수 없다: 제자리에서
+    }
+    const me = { onEnd };
+    visiting = me;
+    const arrive = () => {
+      if (visiting !== me) return;
+      if (cx !== pet.x) pet.facing = cx < pet.x ? 'left' : 'right';
+      const anim = skin.animations.nudge ? 'nudge' : skin.animations.look_around ? 'look_around' : null;
+      if (!anim) {
+        endVisit('done');
+        return enterIdle();
+      }
+      setAnim(anim);
+      emit();
+      after(anim === 'nudge' ? NUDGE_HIT_MS + NUDGE_REST_MS : animDuration(anim), () => {
+        if (visiting !== me) return;
+        endVisit('done');
+        enterIdle();
+      });
+    };
+    if (Math.abs(x1 - pet.x) < 4) arrive();
+    else startWalk(x1, arrive);
+    return true;
+  }
+
   // --- 다른 모니터로 이동 ---
 
   /** 이동이 끝났다(도착/취소): 기다리던 쪽에 알린다 @param {'arrived' | 'cancelled'} reason */
@@ -648,6 +698,19 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     /** 자고 있는가 */
     get sleeping() {
       return pet.anim === 'sleep' && !pet.dragging;
+    },
+
+    /** 커서에 다가가 장난칠 만큼 한가한가 */
+    get canPlay() {
+      return !disposed && canPlayNow();
+    },
+
+    playWithCursor,
+
+    /** 지금 몸(히트박스)이 차지한 사각형 (걷는 중이면 지금 위치 기준) */
+    get box() {
+      const p = positionAt(pet, Date.now());
+      return { left: p.x - bodyLeft, right: p.x + bodyRight, top: p.y - bodyUp, bottom: p.y, display: pet.display };
     },
 
     /** 다른 펫을 깨우러 갈 만큼 한가한가: 바닥에서 가만히 있거나 걷는 중이고 대화·에이전트·드래그와 무관할 때 */

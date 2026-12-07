@@ -6,6 +6,7 @@ import { describeModel } from './agent/modelInfo.js';
 import { createAdapterFor } from './agent/factory.js';
 import { bodyMetrics, computePerch } from './perch.js';
 import { createPetEngine } from './petEngine.js';
+import { createCursorPlay } from './cursorPlay.js';
 import { createSocial } from './social.js';
 import { sleepSpotX } from './sleepSpot.js';
 import { needsSetupHint, SETUP_HINT_TEXT } from './setupHint.js';
@@ -1006,6 +1007,20 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
   });
   social.start();
 
+  // 커서에 다가가 장난치기: 마우스가 펫 근처에 멈춰 있으면 가까운 펫이 다가가 톡톡 친다 (설정 → 행동에서 끌 수 있다)
+  const cursorPlay = createCursorPlay({
+    getPets: () => [...pets.values()].map((p) => ({ id: p.id, engine: p.engine, free: !p.host.isOpen && !p.host.snapshot().busy && !p.noticeActive })),
+    cursor: () => {
+      const c = screen.getCursorScreenPoint();
+      return { x: c.x, y: c.y, display: screen.getDisplayNearestPoint(c).id };
+    },
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    enabled: () => store.get().behavior.cursorPlay && !store.get().general.doNotDisturb && visible && !suspended && !quiet.fullscreen,
+    stillSec: (debug && Number(process.env.AIPET_CURSOR_STILL_SEC)) || undefined, // 디버그: 기다리는 시간을 줄여 본다
+    log: (...m) => log('cursor', ...m),
+  });
+  const cursorPlayTimer = setInterval(() => cursorPlay.tick(), 300);
+
   const tickMs = (debug && Number(process.env.AIPET_NOTIFY_TICK_MS)) || 30_000;
   const tickTimer = setInterval(() => {
     notifier.tick();
@@ -1020,6 +1035,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     watcher.stop();
     social.stop();
     clearInterval(tickTimer);
+    clearInterval(cursorPlayTimer);
     if (cursorTimer) clearInterval(cursorTimer);
   });
 
