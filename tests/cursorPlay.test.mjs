@@ -235,3 +235,25 @@ test('톡톡 친 뒤 커서를 펫 쪽으로 가져오면 반응하고, 가만�
   late.ctl.tick();
   assert.equal(late.pets[0].reacts, 0);
 });
+
+test('커서가 멈출 때 근처에 있던 펫은, 기다리는 사이 조금 멀어져도 오고, 다른 동작 중이면 끝난 뒤에 온다', () => {
+  const { ctl, env, pets } = controllerSetup([fakePet('a', 1000)]);
+  env.idle = 1;
+  ctl.tick(); // 커서가 멈췄다: 근처의 a를 기억
+  pets[0].engine.box = { ...pets[0].engine.box, left: 1100 + 400, right: 1100 + 470 }; // 기다리는 사이 걸어가 400px 멀어졌다
+  pets[0].engine.canPlay = false; // 두리번 중
+  env.idle = STILL_SEC;
+  ctl.tick();
+  assert.equal(pets[0].plays.length, 0);
+  pets[0].engine.canPlay = true;
+  ctl.tick();
+  assert.equal(pets[0].plays.length, 1);
+
+  // 처음부터 멀리 있던 펫은 오지 않는다
+  const far = controllerSetup([fakePet('a', 1100 + 400)]);
+  far.env.idle = 1;
+  far.ctl.tick();
+  far.env.idle = STILL_SEC;
+  far.ctl.tick();
+  assert.equal(far.pets[0].plays.length, 0);
+});

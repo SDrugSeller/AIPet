@@ -6,7 +6,9 @@
 /** 커서가 펫 몸(히트박스)에서 이 거리(px, DIP) 안에 있어야 다가간다 */
 export const NEAR_PX = 250;
 /** 키보드·마우스 입력 없이 이만큼(초) 지나야 다가간다 */
-export const STILL_SEC = 8;
+export const STILL_SEC = 3;
+/** 커서가 멈춘 때 근처에 있던 펫은, 기다리는 사이 걸어가 조금 멀어져도 이 거리까지는 다시 온다 */
+export const NOTICED_PX = NEAR_PX * 2;
 /** 같은 펫은 이 시간 안에 다시 하지 않는다 */
 export const PET_COOLDOWN_MS = 120_000;
 /** 톡톡 친 뒤 이 시간 안에 커서를 펫에게 가져오면 반응한다 */
@@ -47,6 +49,8 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
   let armed = true;
   /** 톡톡 치고 나서 반응을 기다리는 펫 @type {{ id: string, until: number, x: number, y: number } | null} */
   let awaiting = null;
+  /** 커서가 멈춘 때(입력이 1초 끊긴 때) 근처에 있던 펫 id. 다시 입력하면 잊는다. @type {string | null} */
+  let noticed = null;
 
   function tick() {
     if (!enabled()) {
@@ -67,21 +71,36 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
       }
     }
 
-    if (idle < stillSec) {
+    /** 다가갈 수 있는 펫과 커서까지의 거리 (갈 수 없으면 null) @param {{ id: string, engine: Engine, free: boolean }} p */
+    const reach = (p) => {
+      if (!p.free || now() - (last.get(p.id) ?? -Infinity) < PET_COOLDOWN_MS) return null;
+      const b = p.engine.box;
+      return b.display === c.display ? distToBox(b, c.x, c.y) : null;
+    };
+    const nearest = () => {
+      let best = /** @type {{ id: string, engine: Engine, d: number } | null} */ (null);
+      for (const p of pets) {
+        const d = reach(p);
+        if (d !== null && d <= NEAR_PX && (!best || d < best.d)) best = { id: p.id, engine: p.engine, d };
+      }
+      return best;
+    };
+
+    if (idle < 1) {
       armed = true;
+      noticed = null;
       return;
     }
     if (!armed || awaiting) return;
+    // 커서가 막 멈췄다: 그때 근처에 있던 펫을 기억한다 (기다리는 사이 그 펫이 걸어가도 다시 오도록)
+    noticed ??= nearest()?.id ?? null;
+    if (idle < stillSec) return;
 
-    let best = /** @type {{ id: string, engine: Engine, d: number } | null} */ (null);
-    for (const p of pets) {
-      if (!p.free || !p.engine.canPlay || now() - (last.get(p.id) ?? -Infinity) < PET_COOLDOWN_MS) continue;
-      const b = p.engine.box;
-      if (b.display !== c.display) continue;
-      const d = distToBox(b, c.x, c.y);
-      if (d <= NEAR_PX && (!best || d < best.d)) best = { id: p.id, engine: p.engine, d };
-    }
-    if (!best) return;
+    const mine = pets.find((p) => p.id === noticed);
+    const dMine = mine ? reach(mine) : null;
+    const best = mine && dMine !== null && dMine <= NOTICED_PX ? { id: mine.id, engine: mine.engine, d: dMine } : nearest();
+    // 다른 동작(두리번 등)을 하는 중이면 끝날 때까지 기다린다
+    if (!best || !best.engine.canPlay) return;
     const { id } = best;
     const started = best.engine.playWithCursor({
       x: c.x,
@@ -93,6 +112,7 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
     if (!started) return;
     last.set(id, now());
     armed = false;
+    noticed = null;
     log(id, '커서에 다가감', `거리 ${Math.round(best.d)}px`);
   }
 
