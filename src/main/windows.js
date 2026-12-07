@@ -250,7 +250,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
 
   // --- 새 버전 알림: 방해하면 안 되는 때에는 미뤄 두었다가, 알릴 수 있을 때 첫 번째 펫이 한 번 말한다 ---
 
-  /** @type {{ version: string, onShown: () => void } | null} */
+  /** @type {{ version: string, onShown: () => void, summary: string } | null} */
   let pendingUpdate = null;
 
   function updateUpdateNotice() {
@@ -258,9 +258,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     const id = primaryPetId();
     const pet = id ? pets.get(id) : null;
     if (!id || !pet || pet.host.isOpen || pet.noticeActive) return;
-    const { version, onShown } = pendingUpdate;
+    const { version, onShown, summary } = pendingUpdate;
     pendingUpdate = null;
-    showNotice(id, { text: `새 버전(${version})이 나왔어요. 설정에서 업데이트할 수 있어요.`, kind: 'update' });
+    const what = summary ? ` (${summary})` : '';
+    showNotice(id, { text: `새 버전(${version})이 나왔어요${what}. 설정에서 바뀐 내용을 보고 업데이트할 수 있어요.`, kind: 'update' });
     onShown();
   }
 
@@ -1084,10 +1085,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
 
     /**
      * 새 버전을 펫이 말풍선으로 알린다. 방해하면 안 되는 때에는 미루고, 보여 준 때 onShown을 부른다.
-     * @param {string} version @param {() => void} onShown
+     * @param {string} version @param {() => void} onShown @param {string} [summary] 무엇이 바뀌는지 한 줄
      */
-    notifyUpdate(version, onShown) {
-      pendingUpdate = { version, onShown };
+    notifyUpdate(version, onShown, summary = '') {
+      pendingUpdate = { version, onShown, summary };
       updateUpdateNotice();
     },
 

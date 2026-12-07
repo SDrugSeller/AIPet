@@ -1146,6 +1146,33 @@ function renderUpdate() {
   install.textContent = u.phase === 'ready' ? '설치하고 다시 시작' : '업데이트';
   $('#updError').textContent = u.error;
   /** @type {HTMLInputElement} */ ($('#updAuto')).disabled = !u.supported;
+  renderUpdateNotes(u);
+}
+
+/** 업데이트 내역 목록을 그린다 (글자로만 넣는다). 같은 내역이면 다시 그리지 않는다. */
+let updNotesKey = '';
+/** @param {any} u */
+function renderUpdateNotes(u) {
+  const box = $('#updChanges');
+  const notes = (u.phase === 'available' || u.phase === 'ready' || u.phase === 'downloading') && Array.isArray(u.notes) ? u.notes : [];
+  const key = JSON.stringify(notes);
+  if (key === updNotesKey) return;
+  updNotesKey = key;
+  box.hidden = notes.length === 0;
+  box.replaceChildren(
+    el('h3', '', notes.length > 1 ? `바뀌는 내용 (${notes.length}개 버전)` : '바뀌는 내용'),
+    ...notes.map((/** @type {any} */ n) => {
+      const sec = el('section', 'updVersion');
+      sec.append(el('h4', '', n.title ? `${n.version} — ${n.title}` : n.version));
+      const ul = document.createElement('ul');
+      for (const it of n.items) {
+        const li = el('li', `lv${it.level}`, it.text);
+        ul.append(li);
+      }
+      sec.append(ul);
+      return sec;
+    }),
+  );
 }
 
 // ---------------------------------------------------------------- 동작 로그 (일반 탭)

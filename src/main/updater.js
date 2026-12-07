@@ -1,6 +1,7 @@
 // @ts-check
 // 앱 안에서 업데이트하기: 새 버전을 확인하고, 사용자가 누르면 받아서 설치하고 다시 실행한다.
 // Electron을 직접 부르지 않고 업데이트 엔진(electron-updater의 autoUpdater)을 받아 써서 시험할 수 있게 한다.
+import { notesBetween } from '../shared/releaseNotes.js';
 
 /** 릴리스 페이지. "변경 내용 보기"는 이 주소 아래만 연다. */
 export const RELEASES_URL = 'https://github.com/SDrugSeller/AIPet/releases';
@@ -24,7 +25,9 @@ export const releaseUrl = (version) => (VERSION_RE.test(version) ? `${RELEASES_U
  * @typedef {{
  *   supported: boolean, reason: string, phase: Phase, current: string,
  *   version: string, percent: number, error: string, checkedAt: number | null,
+ *   notes: ReturnType<typeof notesBetween>,
  * }} UpdateState
+ *   notes: 지금 버전 뒤부터 새 버전까지의 업데이트 내역 (최신순). 업데이트 정보에 내역이 없으면 빈 배열
  * @typedef {{
  *   autoDownload: boolean, autoInstallOnAppQuit: boolean, allowDowngrade: boolean, allowPrerelease: boolean,
  *   disableWebInstaller: boolean, requestHeaders: any, logger: any,
@@ -75,7 +78,7 @@ export function createUpdater({
   clearTimer = (id) => clearTimeout(id),
 }) {
   /** @type {UpdateState} */
-  const state = { supported: !unsupported, reason: unsupported, phase: 'idle', current: currentVersion, version: '', percent: 0, error: '', checkedAt: null };
+  const state = { supported: !unsupported, reason: unsupported, phase: 'idle', current: currentVersion, version: '', percent: 0, error: '', checkedAt: null, notes: [] };
   /** @type {Set<(s: UpdateState) => void>} */
   const listeners = new Set();
   const snapshot = () => ({ ...state });
@@ -142,11 +145,12 @@ export function createUpdater({
         if (result.isUpdateAvailable && VERSION_RE.test(version)) {
           // 이미 받아 둔 버전이면 받은 상태를 유지한다
           const ready = before.phase === 'ready' && before.version === version;
-          set({ phase: ready ? 'ready' : 'available', version, percent: ready ? 100 : 0, checkedAt: now() });
+          const notes = notesBetween(result.updateInfo?.releaseNotes, currentVersion, version);
+          set({ phase: ready ? 'ready' : 'available', version, percent: ready ? 100 : 0, checkedAt: now(), notes });
           log('새 버전', version);
           onAvailable(version, { manual: checkingManual });
         } else {
-          set({ phase: 'latest', version: '', percent: 0, checkedAt: now() });
+          set({ phase: 'latest', version: '', percent: 0, checkedAt: now(), notes: [] });
           log('최신 버전', currentVersion);
         }
       } catch (e) {

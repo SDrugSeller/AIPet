@@ -112,6 +112,13 @@ if (!app.requestSingleInstanceLock()) {
       onFinish: (r) => manager.notifySetupResult(r),
     });
 
+    /** 새 버전 알림 말풍선에 붙일 한 줄: 가장 최근 버전의 제목 (여러 버전이면 "외 N개") @param {{ title: string }[]} notes */
+    const updateSummary = (notes) => {
+      const t = notes[0]?.title ?? '';
+      if (!t) return '';
+      const short = t.length > 40 ? `${t.slice(0, 40)}…` : t;
+      return notes.length > 1 ? `${short} 외 ${notes.length - 1}개` : short;
+    };
     // 앱 안에서 업데이트하기: GitHub Releases의 새 버전을 확인하고, 사용자가 누르면 받아 설치하고 다시 실행한다.
     const updater = createUpdater({
       currentVersion: app.getVersion(),
@@ -138,7 +145,7 @@ if (!app.requestSingleInstanceLock()) {
       onAvailable: (version, { manual }) => {
         const seen = () => void store.update({ updates: { notifiedVersion: version } });
         if (manual) seen(); // 직접 확인했으면 화면에서 이미 보고 있다
-        else if (store.get().updates.notifiedVersion !== version) manager.notifyUpdate(version, seen);
+        else if (store.get().updates.notifiedVersion !== version) manager.notifyUpdate(version, seen, updateSummary(updater.state().notes));
       },
       log: (...args) => log('update', ...args),
     });

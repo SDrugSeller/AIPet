@@ -313,6 +313,44 @@ button:hover {
   display: none;
 }
 
+#updChanges {
+  margin: 8px 0;
+  padding: 8px 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.3));
+  border-radius: 8px;
+}
+
+#updChanges h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+#updChanges h4 {
+  margin: 8px 0 2px;
+  font-size: 13px;
+}
+
+#updChanges ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  user-select: text;
+}
+
+#updChanges li.lv1 {
+  margin-left: 16px;
+  list-style: circle;
+}
+
+#updChanges li.lv2,
+#updChanges li.lv3 {
+  margin-left: 32px;
+  list-style: square;
+}
+
 #updProgress {
   width: 100%;
   height: 10px;

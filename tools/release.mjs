@@ -1,6 +1,10 @@
 // GitHub Releases에 일반판을 올린다. 설치된 앱의 "업데이트"가 쓰는 파일 세 개를 함께 올린다.
-//   node tools/release.mjs <릴리스 설명.md>   올린다 (먼저 npm run dist, 그리고 git push)
-//   node tools/release.mjs --check            올리지 않고 빌드 결과만 확인한다
+//   node tools/release.mjs                    올린다 (먼저 npm run dist, 그리고 git push). 설명은 tools/release-template.md
+//   node tools/release.mjs <릴리스 설명.md>   설명 파일을 따로 줄 때
+//   node tools/release.mjs --check            올리지 않고 빌드 결과와 업데이트 내역만 확인한다
+//
+// 업데이트 내역은 CHANGELOG.md에서 뽑는다: 릴리스 설명에는 지난 공개 릴리스 뒤의 모든 버전 내역을 넣고({{CHANGES}} 자리, 없으면 끝에),
+// latest.yml에는 최근 버전들의 내역(releaseNotes)을 실어서 설치된 앱이 "어떤 업데이트인지" 보여 줄 수 있게 한다.
 //
 // 순서: 초안 릴리스 생성 → 설치 파일, .blockmap, latest.yml 업로드 → 확인 → 공개.
 // 파일이 다 올라가기 전에는 초안이라, 설치된 앱이 반쯤 올라간 릴리스를 보지 않는다.
@@ -9,7 +13,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { compareVersions, parseChangelog, toReleaseNotes } from '../src/shared/releaseNotes.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -39,6 +45,32 @@ export function checkBuild(dir, version) {
   return files;
 }
 
+const yaml = createRequire(import.meta.url)('js-yaml'); // electron-updater가 함께 설치한다
+
+/**
+ * 릴리스 설명을 만든다: {{VERSION}}과 {{CHANGES}}(지난 공개 릴리스 뒤의 버전별 내역)를 채운다.
+ * @param {string} template @param {{ version: string, notes: import('../src/shared/releaseNotes.js').VersionNote[], since: string | null }} o
+ */
+export function buildBody(template, { version, notes, since }) {
+  const head = since ? `## 변경 내역 (${since} 이후)` : '## 변경 내역';
+  const changes = [head, ...notes.map((n) => `### ${n.version} — ${n.title}\n\n${n.body}`)].join('\n\n');
+  const body = template.replaceAll('{{VERSION}}', version);
+  return body.includes('{{CHANGES}}') ? body.replace('{{CHANGES}}', () => changes) : `${body.trimEnd()}\n\n${changes}\n`;
+}
+
+/** latest.yml에 업데이트 내역(releaseNotes)을 싣는다 (다른 값은 그대로) @param {string} ymlText @param {unknown} releaseNotes */
+export function withReleaseNotes(ymlText, releaseNotes) {
+  const doc = yaml.load(ymlText);
+  return yaml.dump({ ...doc, releaseNotes }, { lineWidth: -1 });
+}
+
+/** 이 버전까지의 내역: 최신순 @param {string} version */
+function changelogUpTo(version) {
+  const all = parseChangelog(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')).filter((n) => compareVersions(n.version, version) <= 0);
+  if (all[0]?.version !== version) throw new Error(`CHANGELOG.md에 ${version} 내역이 없어요 (제목이 "## 날짜 — ${version}: 제목" 형식이고 "(빌드 예정)"이 없어야 해요)`);
+  return all;
+}
+
 const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
 function readToken() {
@@ -50,16 +82,22 @@ function readToken() {
 
 async function main() {
   const arg = process.argv[2];
-  if (!arg) throw new Error('사용법: node tools/release.mjs <릴리스 설명.md> | --check');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const { owner, repo } = pkg.build.publish;
   const version = pkg.version;
   const tag = `v${version}`;
-  const files = checkBuild(path.join(root, 'dist'), version);
+  const dist = path.join(root, 'dist');
+  checkBuild(dist, version);
+  const notes = changelogUpTo(version);
+  // 설치된 앱이 보여 줄 업데이트 내역을 latest.yml에 싣는다 (해시와 크기는 그대로라 다시 확인해도 맞다)
+  const ymlFile = path.join(dist, 'latest.yml');
+  fs.writeFileSync(ymlFile, withReleaseNotes(fs.readFileSync(ymlFile, 'utf8'), toReleaseNotes(notes)));
+  const files = checkBuild(dist, version);
   console.log(`빌드 확인: ${files.map((f) => `${f.name} (${f.size})`).join(', ')}`);
+  console.log(`latest.yml에 실은 업데이트 내역: ${notes.slice(0, 15).map((n) => n.version).join(', ')}`);
   if (arg === '--check') return;
 
-  const body = fs.readFileSync(arg, 'utf8');
+  const template = fs.readFileSync(arg ?? path.join(root, 'tools', 'release-template.md'), 'utf8');
   const sha = git('rev-parse', 'HEAD');
   git('fetch', '--quiet', 'origin', 'main');
   if (git('rev-parse', 'origin/main') !== sha) throw new Error('지금 커밋이 origin/main과 달라요. 먼저 git push 해 주세요');
@@ -78,6 +116,12 @@ async function main() {
   // 초안은 태그로 조회되지 않아서 목록에서 찾는다
   let release = (await api(`${base}/releases?per_page=100`)).find((/** @type {any} */ r) => r.tag_name === tag);
   if (release && !release.draft) throw new Error(`이미 공개된 릴리스예요: ${release.html_url}`);
+  // 릴리스 설명에는 지난 공개 릴리스 뒤의 모든 버전 내역을 넣는다 (빌드만 하고 올리지 않은 버전 포함)
+  const since = (await api(`${base}/releases?per_page=100`))
+    .filter((/** @type {any} */ r) => !r.draft && compareVersions(String(r.tag_name).replace(/^v/, ''), version) < 0)
+    .map((/** @type {any} */ r) => String(r.tag_name).replace(/^v/, ''))
+    .sort((/** @type {string} */ a, /** @type {string} */ b) => compareVersions(b, a))[0] ?? null;
+  const body = buildBody(template, { version, notes: notes.filter((n) => !since || compareVersions(n.version, since) > 0), since });
   release ??= await api(`${base}/releases`, { method: 'POST', body: JSON.stringify({ tag_name: tag, target_commitish: sha, name: `AIPet ${version}`, body, draft: true, prerelease: false }) });
   console.log('초안 릴리스', release.id);
 
