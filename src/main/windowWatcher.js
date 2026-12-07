@@ -64,7 +64,9 @@ public static class W {
   // 한 줄 JSON을 돌려준다. null이면 "바뀐 게 없는 것으로 취급"(우리 앱이 활성이거나 셸 창).
   public static string Snapshot(int self) {
     int qs, busy = 0;
-    if (SHQueryUserNotificationState(out qs) == 0 && (qs == 2 || qs == 3 || qs == 4)) busy = 1;
+    // 3: 전체화면 D3D(게임·영상), 4: 발표 모드. 2(QUNS_BUSY)는 일반 창을 쓰는 중에도 자주 켜져 있어서(화면 전체를 덮는
+    // 항상 위 창 등) 쓰지 않는다. 그 값 때문에 먼저 말 걸기·커서 장난이 계속 막혀 있었다. 전체화면 창은 아래 fs로 따로 판단한다.
+    if (SHQueryUserNotificationState(out qs) == 0 && (qs == 3 || qs == 4)) busy = 1;
 
     IntPtr h = GetForegroundWindow();
     string none = "{\"none\":true,\"fs\":0,\"busy\":" + busy + "}";
