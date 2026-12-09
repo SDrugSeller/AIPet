@@ -4,6 +4,10 @@
 // 상주하는 PowerShell 프로세스 하나가 Win32 API를 호출해 0.1초마다 상태를 확인하고, 바뀔 때만 JSON 한 줄을 출력한다.
 // 프라이버시: 창의 "위치/크기/상태"와 프로세스 이름만 읽는다. 창 제목과 내용은 읽지 않는다. 값은 이 PC 밖으로 나가지 않는다.
 // 좌표는 물리 픽셀이다 (DPI 인식 프로세스로 실행). 호출하는 쪽에서 screen.screenToDipRect로 DIP로 바꿔 쓴다.
+//
+// 펫 창 맨 위 유지: Windows는 가끔 "항상 위" 창을 표시는 그대로 둔 채 일반 창(VS Code, 카카오톡 등) 아래로 밀어 둔다.
+// 그러면 펫이 그 창들 뒤에 가려진다. 0.5초마다 창 순서를 위에서부터 훑어, 일반 창보다 아래에 있는 이 앱의 "항상 위" 창을
+// 다시 맨 위로 올리고(포커스는 건드리지 않음) "#ontop ..." 한 줄로 알린다.
 import { spawn } from 'node:child_process';
 
 /**
@@ -43,6 +47,10 @@ public static class W {
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
   static readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
   // 작업표시줄/시작 메뉴 등 "창"으로 보지 않을 셸 창
@@ -59,6 +67,35 @@ public static class W {
     try { n = Process.GetProcessById((int)pid).ProcessName; } catch { n = ""; }
     names[pid] = n;
     return n;
+  }
+
+  // 이 앱(self)의 "항상 위" 창 가운데 일반 창보다 아래로 밀린 것을 맨 위로 올린다. 올렸으면 알림 한 줄, 아니면 null.
+  public static string KeepOnTop(int self) {
+    bool belowNormal = false;
+    string over = "";
+    int raised = 0;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      bool top = (GetWindowLong(h, -20) & 0x8) != 0; // WS_EX_TOPMOST
+      if ((int)pid == self) {
+        if (top && belowNormal) {
+          SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200); // HWND_TOPMOST, NOSIZE|NOMOVE|NOACTIVATE|NOOWNERZORDER
+          raised++;
+        }
+        return true;
+      }
+      if (belowNormal || top || IsIconic(h)) return true;
+      int cloaked; DwmGetWindowAttribute(h, 14, out cloaked, 4);
+      if (cloaked != 0) return true; // 다른 가상 데스크톱 등에서 숨겨진 창
+      RECT r; GetWindowRect(h, out r);
+      if (r.R - r.L <= 1 || r.B - r.T <= 1) return true; // 크기 없는 도우미 창
+      belowNormal = true; // 여기부터 아래에 있는 이 앱의 "항상 위" 창은 밀려난 것이다
+      StringBuilder sb = new StringBuilder(256); GetClassName(h, sb, 256);
+      over = ProcName(pid) + " " + sb.ToString();
+      return true;
+    }, IntPtr.Zero);
+    return raised > 0 ? "#ontop raised=" + raised + " over=" + over : null;
   }
 
   // 한 줄 JSON을 돌려준다. null이면 "바뀐 게 없는 것으로 취급"(우리 앱이 활성이거나 셸 창).
@@ -105,9 +142,11 @@ function buildScript(selfPid) {
     '[void][W]::SetProcessDpiAwarenessContext([IntPtr]::new(-4))', // PER_MONITOR_AWARE_V2: 좌표를 물리 픽셀로 받는다
     `$self = ${Number(selfPid) | 0}`,
     "$last = ''",
+    '$n = 0',
     'while ($true) {',
     '  $line = [W]::Snapshot($self)',
     '  if ($line -ne $null -and $line -ne $last) { [Console]::Out.WriteLine($line); [Console]::Out.Flush(); $last = $line }',
+    '  if ((++$n % 5) -eq 0) { $fix = [W]::KeepOnTop($self); if ($fix -ne $null) { [Console]::Out.WriteLine($fix); [Console]::Out.Flush() } }',
     '  Start-Sleep -Milliseconds 100',
     '}',
   ].join('\n');
@@ -140,6 +179,10 @@ export function createWindowWatcher({ onChange, onLog = () => {}, selfPid = proc
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
+        if (line.startsWith('#ontop ')) {
+          onLog(`펫 창이 다른 창 뒤로 밀려 있어 맨 위로 다시 올렸어요 (${line.slice(7)})`);
+          continue;
+        }
         if (!line.startsWith('{')) continue;
         /** @type {ForegroundInfo} */
         let info;
