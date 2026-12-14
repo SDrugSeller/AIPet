@@ -431,6 +431,11 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
         if (focusPetId === pet.id && pet.host.isOpen && focusDisplay !== p.display) syncChatFocus();
       },
       sleepAfterMs,
+      // 문은 마우스 커서에서 떨어진 곳에 연다 (보고 있거나 입력하는 곳을 가리지 않게)
+      cursor: () => {
+        const c = screen.getCursorScreenPoint();
+        return { x: c.x, y: c.y, display: screen.getDisplayNearestPoint(c).id };
+      },
       // 가끔 스스로 문을 열고 다른 모니터로 건너간다 (설정 → 행동에서 끌 수 있다)
       hopTargets: () => (store.get().behavior.hopMonitors ? screen.getAllDisplays().map((d) => d.id).filter((id) => id !== pet.engine.pet.display) : []),
       hopCooldownMs: debug && Number(process.env.AIPET_HOP_AFTER_SEC) > 0 ? Number(process.env.AIPET_HOP_AFTER_SEC) * 1000 : undefined, // 디버그: 건너가기 간격을 줄여 본다

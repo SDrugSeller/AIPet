@@ -40,6 +40,11 @@ const DOOR_ASPECT = 0.55;
 /** 펫이 스스로 다른 모니터로 건너가기: 한 번 건너간 뒤 최소로 쉬는 시간, 쉬는 동안 다음 행동을 고를 때마다 건너갈 확률 */
 const HOP_COOLDOWN_MS = 120_000;
 const HOP_CHANCE = 0.15;
+/** 문과 마우스 커서 사이에 두려는 거리(px): 보고 있거나 입력하는 곳을 문이 가리지 않게 */
+export const DOOR_CURSOR_CLEAR = 300;
+/** 커서를 피해 문 자리를 찾을 때 옆으로 옮겨 가며 보는 간격과 횟수 */
+const DOOR_SHIFT = 120;
+const DOOR_SHIFTS = 24;
 /** 다른 모니터의 자는 펫을 깨우러 갈 때, 문은 자는 펫에서 이만큼(px) 떨어진 곳에 연다 */
 const VISIT_DOOR_DISTANCE = 260;
 
@@ -55,11 +60,13 @@ const VISIT_DOOR_DISTANCE = 260;
  *   sleepSpot?: () => number | null,
  *   hopTargets?: () => number[],
  *   hopCooldownMs?: number,
+ *   cursor?: () => { x: number, y: number, display: number } | null,
  * }} opts
+ *   cursor: 마우스 커서 위치(화면 좌표)와 그 모니터. 주면 문을 커서에서 떨어진 곳에 연다.
  *   hopTargets: 펫이 스스로 건너갈 수 있는 다른 모니터들(없으면 빈 배열). 주지 않으면 스스로 건너가지 않는다.
  *   hopCooldownMs: 한 번 건너간 뒤 다시 건너가기까지 최소로 쉬는 시간 (기본 2분. 시험용으로 줄일 수 있다)
  */
-export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleepAfterOpt, sleepSpot, hopTargets, hopCooldownMs = HOP_COOLDOWN_MS }) {
+export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleepAfterOpt, sleepSpot, hopTargets, hopCooldownMs = HOP_COOLDOWN_MS, cursor }) {
   /** 마지막으로 건드린 뒤 잠들기까지의 시간(ms). 설정이 바뀌면 바로 반영되도록 매번 읽는다. 잠들지 않으면 Infinity */
   const sleepAfterMs = () => (typeof sleepAfterOpt === 'function' ? sleepAfterOpt() : sleepAfterOpt);
   /** 펫이 사라진 뒤(연결 삭제 등)에는 타이머가 남아 있어도 아무것도 하지 않는다. */
@@ -523,6 +530,26 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
   }
 
   /** 이 모니터에서 문을 열고 들어간다: 문 쪽으로 걸어가 사라지고, 문이 닫히면 저쪽으로 넘어간다. @param {Travel} t */
+  /**
+   * 문 자리 후보(앞쪽이 더 좋은 자리) 가운데 커서에서 DOOR_CURSOR_CLEAR 이상 떨어진 첫 자리. 그런 곳이 없으면 가장 먼 자리.
+   * 커서가 다른 모니터에 있거나 알 수 없으면 첫 번째 후보.
+   * @template {{ x: number, y: number }} T @param {T[]} candidates @param {number} display @param {number} w @param {number} h
+   * @returns {T}
+   */
+  function awayFromCursor(candidates, display, w, h) {
+    const c = cursor?.();
+    if (!c || c.display !== display) return candidates[0];
+    let best = candidates[0];
+    let bestGap = -1;
+    for (const p of candidates) {
+      // 문 사각형(바닥 가운데가 (x, y))에서 커서까지의 거리
+      const gap = Math.hypot(Math.max(p.x - w / 2 - c.x, 0, c.x - (p.x + w / 2)), Math.max(p.y - h - c.y, 0, c.y - p.y));
+      if (gap >= DOOR_CURSOR_CLEAR) return p;
+      if (gap > bestGap) [best, bestGap] = [p, gap];
+    }
+    return best;
+  }
+
   function beginTravel(t) {
     if (visiting && !t.keepVisit) endVisit('cancelled');
     traveling = t;
@@ -535,8 +562,15 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     const dir = pet.x < (a.left + a.right) / 2 ? 1 : -1;
     // 앞뒤 레이어가 있는 문(토관)은 입구 가장자리가 펫에서 DOOR_GAP만큼 떨어지도록 문 폭의 절반을 더 띄운다 (처음부터 가려지지 않게)
     const reach = (dir > 0 ? bodyRight : bodyLeft) + DOOR_GAP + (layered ? w / 2 : 0);
-    let x = clamp(pet.x + dir * reach, a.left, a.right);
-    if (Math.abs(x - pet.x) < 24) x = clamp(pet.x - dir * reach, a.left, a.right);
+    // 가까운 쪽부터: 화면 가운데 쪽, 반대쪽, 그다음 양쪽으로 더 멀리. 펫에게 너무 붙는 자리(화면 끝)는 뺀다.
+    const spots = [];
+    for (let k = 0; k < DOOR_SHIFTS; k++) {
+      for (const side of [dir, -dir]) {
+        const sx = clamp(pet.x + side * (reach + k * DOOR_SHIFT), a.left, a.right);
+        if (Math.abs(sx - pet.x) >= 24) spots.push({ x: sx, y: pet.y });
+      }
+    }
+    const x = spots.length ? awayFromCursor(spots, pet.display, w, h).x : clamp(pet.x - dir * reach, a.left, a.right);
     // 앞 레이어가 있으면 몸이 가려질 때까지 문 안쪽으로 더 걸어 들어간다
     const inward = x > pet.x ? 1 : -1;
     const stop = layered ? clamp(x + inward * enter, a.left, a.right) : x;
@@ -570,8 +604,21 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     // 문 높이는 작업 영역 높이의 일정 비율. 머리와 문이 화면 위로 나가지 않게 하고, 너무 낮은 화면에서는 바닥 가까이로 둔다.
     const headroom = skin.anchor.y * (skin.scale ?? 1);
     const want = a.ground - (a.ground - top) * DOOR_HEIGHT_RATIO;
-    const y = Math.min(a.ground - 20, Math.max(want, top + Math.max(headroom, h) + 8));
-    const x = t.x !== undefined ? clamp(t.x, a.left, a.right) : a.left + (a.right - a.left) * rand(0.25, 0.75);
+    const midY = Math.min(a.ground - 20, Math.max(want, top + Math.max(headroom, h) + 8));
+    const prefer = t.x !== undefined ? clamp(t.x, a.left, a.right) : a.left + (a.right - a.left) * rand(0.25, 0.75);
+    // 원하는 자리부터: 같은 높이에서 옆으로 옮겨 보고, 그래도 커서 근처면 바닥 가까이 낮춰서 다시 옮겨 본다
+    const spots = [];
+    for (const sy of [midY, a.ground - 20]) {
+      spots.push({ x: prefer, y: sy });
+      for (let k = 1; k <= DOOR_SHIFTS; k++) {
+        for (const side of [1, -1]) {
+          const sx = prefer + side * k * DOOR_SHIFT;
+          if (sx >= a.left && sx <= a.right) spots.push({ x: sx, y: sy });
+        }
+      }
+      spots.push({ x: a.left, y: sy }, { x: a.right, y: sy });
+    }
+    const { x, y } = awayFromCursor(spots, t.display, w, h);
 
     pet.display = t.display;
     pet.y = y;
