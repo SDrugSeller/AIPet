@@ -56,13 +56,51 @@ test('커서를 알 수 없거나 다른 모니터에 있으면 원래 자리에
   }
 });
 
-test('들어가는 문 자리에 커서가 있으면 반대쪽이나 더 먼 곳에 연다', () => {
+/** 펫 몸(발 x, 바닥 1000)과 커서의 거리 */
+const petGap = (/** @type {number} */ x, /** @type {{ x: number, y: number }} */ c) =>
+  Math.hypot(Math.max(x - 35 - c.x, 0, c.x - (x + 39)), Math.max(1000 - 132 - c.y, 0, c.y - 1000));
+
+test('커서가 펫 근처면 문을 열지 않고 먼저 범위 밖으로 걸어간 뒤, 바로 옆에 연다', () => {
   const c = { x: 770, y: 950, display: 1 };
+  const { engine, entry, cleanup } = setup(c);
+  try {
+    assert.equal(entry, null, '아직 문이 없다');
+    assert.equal(engine.pet.anim, 'walk');
+    let door = null;
+    let waited = 0;
+    while (!(door = /** @type {any} */ (engine.pet.door)) && waited < 20_000) {
+      mock.timers.tick(50);
+      waited += 50;
+    }
+    assert.ok(door, '문이 열렸다');
+    assert.ok(petGap(engine.pet.x, c) >= DOOR_CURSOR_CLEAR, `펫 거리 ${petGap(engine.pet.x, c)}`);
+    assert.ok(gap(door, c) >= DOOR_CURSOR_CLEAR, `문 거리 ${gap(door, c)}`);
+    assert.ok(Math.abs(door.x - engine.pet.x) <= 80, '문은 펫 바로 옆');
+    assert.ok(door.dur < 4000, `문이 떠 있는 시간 ${door.dur}ms`);
+    assert.equal(engine.pet.display, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('펫은 멀고 문 자리만 가까우면 걷지 않고 반대쪽에 연다', () => {
+  // 펫 몸(925~999)에서는 300px 넘게, 왼쪽 문 자리에서는 가깝게
+  const c = { x: 600, y: 950, display: 1 };
   const { entry, cleanup } = setup(c);
   try {
-    assert.ok(gap(entry, c) >= DOOR_CURSOR_CLEAR, `거리 ${gap(entry, c)}`);
+    assert.ok(entry, '바로 연다');
     assert.ok(entry.x > 960, '반대쪽');
-    assert.equal(entry.y, 1000, '바닥에 연다');
+    assert.ok(gap(entry, c) >= DOOR_CURSOR_CLEAR);
+  } finally {
+    cleanup();
+  }
+});
+
+test('벗어날 곳이 없는 좁은 화면이면 기다리지 않고 바로 연다', () => {
+  const areas = { ...AREAS, 1: { left: 900, right: 1100, ground: 1000, top: 0 } };
+  const { entry, cleanup } = setup({ x: 1000, y: 950, display: 1 }, areas);
+  try {
+    assert.ok(entry);
   } finally {
     cleanup();
   }
@@ -91,6 +129,36 @@ test('어디에도 충분히 떨어진 곳이 없으면 가장 먼 곳에 열고
     for (let i = 0; i < 200; i++) mock.timers.tick(50);
     assert.equal(engine.pet.y, 400);
     assert.equal(engine.traveling, false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('커서를 피해 걸어가는 중에 집어 올리면 이동이 취소되고 문은 열리지 않는다', () => {
+  const { engine, cleanup } = setup({ x: 770, y: 950, display: 1 });
+  try {
+    mock.timers.tick(500);
+    engine.startDrag();
+    for (let i = 0; i < 400; i++) mock.timers.tick(50);
+    assert.equal(engine.traveling, false);
+    assert.equal(engine.pet.door, null);
+    assert.equal(engine.pet.display, 1);
+    assert.equal(engine.pet.anim, 'drag');
+  } finally {
+    cleanup();
+  }
+});
+
+test('커서를 피해 걸어가는 중에 대화창을 열면 건너가지 않고 멈춘다', () => {
+  const { engine, cleanup } = setup({ x: 770, y: 950, display: 1 });
+  try {
+    mock.timers.tick(500);
+    engine.setHold(true);
+    assert.equal(engine.pet.anim, 'idle');
+    for (let i = 0; i < 400; i++) mock.timers.tick(50);
+    assert.equal(engine.traveling, false);
+    assert.equal(engine.pet.door, null);
+    assert.equal(engine.pet.display, 1);
   } finally {
     cleanup();
   }

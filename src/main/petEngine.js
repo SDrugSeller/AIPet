@@ -45,6 +45,9 @@ export const DOOR_CURSOR_CLEAR = 300;
 /** 커서를 피해 문 자리를 찾을 때 옆으로 옮겨 가며 보는 간격과 횟수 */
 const DOOR_SHIFT = 120;
 const DOOR_SHIFTS = 24;
+/** 들어가기 전에 커서 범위를 벗어나려고 걸어가 보는 최대 횟수 (커서가 따라오면 그만 피하고 연다), 벗어날 자리를 찾는 간격 */
+const DOOR_AWAY_WALKS = 2;
+const DOOR_AWAY_STEP = 20;
 /** 다른 모니터의 자는 펫을 깨우러 갈 때, 문은 자는 펫에서 이만큼(px) 떨어진 곳에 연다 */
 const VISIT_DOOR_DISTANCE = 260;
 
@@ -530,6 +533,13 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
   }
 
   /** 이 모니터에서 문을 열고 들어간다: 문 쪽으로 걸어가 사라지고, 문이 닫히면 저쪽으로 넘어간다. @param {Travel} t */
+  /** 커서(이 모니터에 있을 때)에서 사각형(바닥 가운데 (x, y), 왼쪽/오른쪽 폭, 높이)까지의 거리. 모르면 Infinity */
+  function cursorGap(display, x, y, left, right, h) {
+    const c = cursor?.();
+    if (!c || c.display !== display) return Infinity;
+    return Math.hypot(Math.max(x - left - c.x, 0, c.x - (x + right)), Math.max(y - h - c.y, 0, c.y - y));
+  }
+
   /**
    * 문 자리 후보(앞쪽이 더 좋은 자리) 가운데 커서에서 DOOR_CURSOR_CLEAR 이상 떨어진 첫 자리. 그런 곳이 없으면 가장 먼 자리.
    * 커서가 다른 모니터에 있거나 알 수 없으면 첫 번째 후보.
@@ -537,13 +547,10 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
    * @returns {T}
    */
   function awayFromCursor(candidates, display, w, h) {
-    const c = cursor?.();
-    if (!c || c.display !== display) return candidates[0];
     let best = candidates[0];
     let bestGap = -1;
     for (const p of candidates) {
-      // 문 사각형(바닥 가운데가 (x, y))에서 커서까지의 거리
-      const gap = Math.hypot(Math.max(p.x - w / 2 - c.x, 0, c.x - (p.x + w / 2)), Math.max(p.y - h - c.y, 0, c.y - p.y));
+      const gap = cursorGap(display, p.x, p.y, w / 2, w / 2, h);
       if (gap >= DOOR_CURSOR_CLEAR) return p;
       if (gap > bestGap) [best, bestGap] = [p, gap];
     }
@@ -554,6 +561,15 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     if (visiting && !t.keepVisit) endVisit('cancelled');
     traveling = t;
     lastActive = Date.now();
+    enterDoor(0);
+  }
+
+  /**
+   * 이쪽 모니터의 문: 펫 바로 옆에 열고 들어간다. 펫이나 문 자리가 커서 근처면 문을 열기 전에 먼저 걸어서 벗어난다
+   * (문을 멀리 열면 펫이 거기까지 걷는 동안 문이 오래 떠서 화면을 가린다).
+   * @param {number} walked 커서를 피하려고 이미 걸어간 횟수
+   */
+  function enterDoor(walked) {
     settle();
     const a = area(pet.display);
     if (!a) return arrive(); // 지금 모니터가 사라졌다: 들어가는 모션 없이 바로 건너간다
@@ -561,16 +577,27 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     // 화면 가운데 쪽에 문을 열어야 몸이 화면 밖으로 나가지 않는다
     const dir = pet.x < (a.left + a.right) / 2 ? 1 : -1;
     // 앞뒤 레이어가 있는 문(토관)은 입구 가장자리가 펫에서 DOOR_GAP만큼 떨어지도록 문 폭의 절반을 더 띄운다 (처음부터 가려지지 않게)
-    const reach = (dir > 0 ? bodyRight : bodyLeft) + DOOR_GAP + (layered ? w / 2 : 0);
-    // 가까운 쪽부터: 화면 가운데 쪽, 반대쪽, 그다음 양쪽으로 더 멀리. 펫에게 너무 붙는 자리(화면 끝)는 뺀다.
-    const spots = [];
-    for (let k = 0; k < DOOR_SHIFTS; k++) {
-      for (const side of [dir, -dir]) {
-        const sx = clamp(pet.x + side * (reach + k * DOOR_SHIFT), a.left, a.right);
-        if (Math.abs(sx - pet.x) >= 24) spots.push({ x: sx, y: pet.y });
+    const reach = (side) => (side > 0 ? bodyRight : bodyLeft) + DOOR_GAP + (layered ? w / 2 : 0);
+    /** 발이 px일 때 바로 옆 문 자리들 (가운데 쪽 먼저. 화면 끝이라 펫에 너무 붙는 자리는 뺀다) @param {number} px */
+    const beside = (px) =>
+      [dir, -dir]
+        .map((side) => ({ x: clamp(px + side * reach(side), a.left, a.right), y: pet.y }))
+        .filter((spot) => Math.abs(spot.x - px) >= 24);
+    const petClear = (px) => cursorGap(pet.display, px, pet.y, bodyLeft, bodyRight, bodyUp) >= DOOR_CURSOR_CLEAR;
+    const doorClear = (spot) => cursorGap(pet.display, spot.x, spot.y, w / 2, w / 2, h) >= DOOR_CURSOR_CLEAR;
+
+    if (walked < DOOR_AWAY_WALKS && !(petClear(pet.x) && beside(pet.x).some(doorClear))) {
+      // 펫도 문도 커서에서 벗어나는 가장 가까운 자리까지 먼저 걸어간다. 그런 곳이 없으면 기다리지 않고 지금 연다
+      let goal = null;
+      for (let px = a.left; ; px = Math.min(a.right, px + DOOR_AWAY_STEP)) {
+        if ((goal === null || Math.abs(px - pet.x) < Math.abs(goal - pet.x)) && petClear(px) && beside(px).some(doorClear)) goal = px;
+        if (px >= a.right) break;
       }
+      if (goal !== null && Math.abs(goal - pet.x) >= 4) return startWalk(goal, () => enterDoor(walked + 1));
     }
-    const x = spots.length ? awayFromCursor(spots, pet.display, w, h).x : clamp(pet.x - dir * reach, a.left, a.right);
+
+    const spots = beside(pet.x);
+    const x = spots.length ? awayFromCursor(spots, pet.display, w, h).x : clamp(pet.x - dir * reach(dir), a.left, a.right);
     // 앞 레이어가 있으면 몸이 가려질 때까지 문 안쪽으로 더 걸어 들어간다
     const inward = x > pet.x ? 1 : -1;
     const stop = layered ? clamp(x + inward * enter, a.left, a.right) : x;
@@ -828,6 +855,11 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     setHold(/** @type {boolean} */ value) {
       if (hold === value) return;
       hold = value;
+      // 커서를 피해 걸어가는 중(아직 문을 열기 전)에 대화창을 열었다: 건너가지 않고 멈춘다
+      if (value && traveling && !pet.door && !pet.fade) {
+        clearTimer();
+        cancelTravel();
+      }
       if (!value) lastActive = Date.now(); // 대화창을 닫은 때부터 다시 센다 (오래 대화하다 닫자마자 잠들지 않게)
       if (!busyMoving()) enterIdle();
     },
