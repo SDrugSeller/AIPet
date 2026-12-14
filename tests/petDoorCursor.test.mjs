@@ -16,7 +16,7 @@ const AREAS = /** @type {Record<number, any>} */ ({
   1: { left: 80, right: 1840, ground: 1000, top: 0 },
   2: { left: 2000, right: 3600, ground: 900, top: 100 },
 });
-const MID_Y = 900 - 800 * 0.45; // 커서가 없을 때 나오는 문의 높이
+const EXIT_Y = 900 - 20; // 나오는 문의 높이 (바닥 가까이)
 const PREFER_X = 2000 + 1600 * 0.3; // 난수 0.1일 때 나오는 문의 원래 자리
 
 /** @param {{ x: number, y: number, display: number } | null} cursor @param {Record<number, any>} [areas] */
@@ -49,7 +49,7 @@ test('커서를 알 수 없거나 다른 모니터에 있으면 원래 자리에
     try {
       assert.ok(entry.x < 960, '펫이 정중앙이면 왼쪽');
       const d = exit();
-      assert.deepEqual([d.x, d.y], [PREFER_X, MID_Y]);
+      assert.deepEqual([d.x, d.y], [PREFER_X, EXIT_Y]);
     } finally {
       cleanup();
     }
@@ -69,26 +69,13 @@ test('들어가는 문 자리에 커서가 있으면 반대쪽이나 더 먼 곳
 });
 
 test('나오는 문 자리에 커서가 있으면 옆으로 옮긴다', () => {
-  const c = { x: PREFER_X, y: MID_Y - 50, display: 2 };
+  const c = { x: PREFER_X, y: EXIT_Y - 50, display: 2 };
   const { exit, cleanup } = setup(c);
   try {
     const d = exit();
     assert.ok(gap(d, c) >= DOOR_CURSOR_CLEAR, `거리 ${gap(d, c)}`);
-    assert.equal(d.y, MID_Y, '높이는 그대로 두고 옆으로');
+    assert.equal(d.y, EXIT_Y, '높이는 그대로 두고 옆으로');
     assert.ok(d.x >= 2000 && d.x <= 3600);
-  } finally {
-    cleanup();
-  }
-});
-
-test('좁은 화면이라 옆으로 피할 수 없으면 바닥 가까이 낮춰 연다', () => {
-  const areas = { ...AREAS, 2: { left: 2000, right: 2400, ground: 900, top: 100 } };
-  const c = { x: 2200, y: 300, display: 2 };
-  const { exit, cleanup } = setup(c, areas);
-  try {
-    const d = exit();
-    assert.equal(d.y, 880);
-    assert.ok(gap(d, c) >= DOOR_CURSOR_CLEAR);
   } finally {
     cleanup();
   }

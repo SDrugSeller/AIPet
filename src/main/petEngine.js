@@ -30,8 +30,8 @@ const WAKE_MS = 1100;
 const DOOR_GAP = 36;
 /** 문으로 들어갈 때 펫이 사라지는 시간, 나올 때 나타나는 시간 */
 const DOOR_FADE_MS = 250;
-/** 나오는 문의 높이: 작업 영역 바닥에서 위로 이 비율(0~1)만큼 올라간 곳. 문에서 나온 펫은 거기서 바닥으로 뛰어내린다 */
-const DOOR_HEIGHT_RATIO = 0.45;
+/** 나오는 문의 높이: 작업 영역 바닥에서 이만큼(px) 위. 화면 가운데를 가리지 않게 바닥 가까이에 열고, 펫은 살짝 내려선다 */
+const DOOR_EXIT_LIFT = 20;
 /** 나오는 문이 열려 있는 시간(나타난 뒤) */
 const DOOR_EMERGE_MS = 600;
 /** 스킨에 문 그림이 없을 때(코드로 그린 문) 크기: 몸 높이에 대한 비율, 높이 대비 너비 */
@@ -600,25 +600,18 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
       return enterIdle();
     }
     const { w, h, layered, enter } = doorSize();
-    const top = a.top ?? a.ground - 600;
-    // 문 높이는 작업 영역 높이의 일정 비율. 머리와 문이 화면 위로 나가지 않게 하고, 너무 낮은 화면에서는 바닥 가까이로 둔다.
-    const headroom = skin.anchor.y * (skin.scale ?? 1);
-    const want = a.ground - (a.ground - top) * DOOR_HEIGHT_RATIO;
-    const midY = Math.min(a.ground - 20, Math.max(want, top + Math.max(headroom, h) + 8));
+    const y = a.ground - DOOR_EXIT_LIFT;
     const prefer = t.x !== undefined ? clamp(t.x, a.left, a.right) : a.left + (a.right - a.left) * rand(0.25, 0.75);
-    // 원하는 자리부터: 같은 높이에서 옆으로 옮겨 보고, 그래도 커서 근처면 바닥 가까이 낮춰서 다시 옮겨 본다
-    const spots = [];
-    for (const sy of [midY, a.ground - 20]) {
-      spots.push({ x: prefer, y: sy });
-      for (let k = 1; k <= DOOR_SHIFTS; k++) {
-        for (const side of [1, -1]) {
-          const sx = prefer + side * k * DOOR_SHIFT;
-          if (sx >= a.left && sx <= a.right) spots.push({ x: sx, y: sy });
-        }
+    // 원하는 자리부터, 커서 근처면 옆으로 옮겨 본다
+    const spots = [{ x: prefer, y }];
+    for (let k = 1; k <= DOOR_SHIFTS; k++) {
+      for (const side of [1, -1]) {
+        const sx = prefer + side * k * DOOR_SHIFT;
+        if (sx >= a.left && sx <= a.right) spots.push({ x: sx, y });
       }
-      spots.push({ x: a.left, y: sy }, { x: a.right, y: sy });
     }
-    const { x, y } = awayFromCursor(spots, t.display, w, h);
+    spots.push({ x: a.left, y }, { x: a.right, y });
+    const { x } = awayFromCursor(spots, t.display, w, h);
 
     pet.display = t.display;
     pet.y = y;
@@ -644,7 +637,8 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
       const drop = () => {
         setAnim('fall', { kind: 'fall', y1: g.ground, g: FALL_GRAVITY });
         emit();
-        after(moveDuration(pet), () => {
+        // 낙하가 짧아 나타나는 효과가 끝나기 전에 착지할 수 있다: 다 나타난 뒤에 착지 모션으로 넘어간다
+        after(Math.max(moveDuration(pet), DOOR_FADE_MS), () => {
           pet.y = g.ground;
           pet.move = null;
           pet.fade = null;

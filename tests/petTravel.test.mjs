@@ -63,8 +63,7 @@ test('다른 모니터로: 문을 열고 들어가 사라지고, 저쪽 문에�
     assert.equal(alphaAt(engine.pet, now()), 0);
     const door = /** @type {NonNullable<typeof engine.pet.door>} */ (engine.pet.door);
     assert.equal(door.y, engine.pet.y);
-    // 작업 영역(100~900)에서 바닥으로부터 45% 높이
-    assert.equal(Math.round(door.y), Math.round(900 - 800 * 0.45));
+    assert.equal(door.y, 900 - 20, '화면 가운데를 가리지 않게 바닥 가까이에 연다');
     assert.ok(engine.pet.x >= 2000 + 1600 * 0.25 && engine.pet.x <= 2000 + 1600 * 0.75, '저쪽 모니터의 가운데 쪽에 문이 생긴다');
     assert.deepEqual(done, []);
 
@@ -403,7 +402,7 @@ test('깨우러 건너가는 도중 사용자가 건드리면(poke) 이동도 �
   }
 });
 
-test('스킨에 문 그림이 있으면 그 크기(바닥에서 위쪽 끝까지)로 도착 문의 높이를 정한다', () => {
+test('스킨의 문 그림이 커도 도착 문은 바닥 가까이에 연다', () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   mock.method(Math, 'random', () => 0.1);
   const withDoor = { ...skin, door: { skin: 'default', sheet: 'door.png', frames: 10, openFrames: 6, frameSize: { w: 128, h: 128 }, anchor: { x: 64, y: 124 }, scale: 2, pixelArt: false, display: { w: 256, h: 256 } } };
@@ -417,8 +416,8 @@ test('스킨에 문 그림이 있으면 그 크기(바닥에서 위쪽 끝까지
     e2.travel(2, () => {});
     for (let t = 0; t < 1850; t += 50) mock.timers.tick(50);
     assert.equal(engine.pet.display, 2);
-    assert.equal(Math.round(engine.pet.y), 540, '작업 영역 100~900의 45% 높이');
-    assert.ok(e2.pet.y >= 100 + 496 + 8 - 1, '문 높이 496이 화면 위로 나가지 않게 아래로 민다');
+    assert.equal(engine.pet.y, 880);
+    assert.equal(e2.pet.y, 880, '문 높이 496이어도 같은 자리');
   } finally {
     engine.dispose();
     e2.dispose();
