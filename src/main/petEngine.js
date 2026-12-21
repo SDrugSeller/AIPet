@@ -175,7 +175,7 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
 
   // --- 자는 펫 깨우러 가기 (펫끼리 어울리기) ---
   /** 지금 진행 중인 방문. 다른 동작이 끼어들면 'cancelled'로 끝난다. */
-  /** @type {{ onEnd?: (reason: 'done' | 'skipped' | 'cancelled') => void } | null} */
+  /** @type {{ onEnd?: (reason: 'done' | 'skipped' | 'cancelled') => void, cursor?: boolean } | null} */
   let visiting = null;
 
   const canVisitNow = () =>
@@ -476,7 +476,7 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
       x1 = clamp(cx > pet.x ? cx - bodyRight - CURSOR_GAP : cx + bodyLeft + CURSOR_GAP, a.left, a.right);
       if (covers(x1, cx, cy)) x1 = pet.x; // 화면 끝이라 옆에 설 수 없다: 제자리에서
     }
-    const me = { onEnd };
+    const me = { onEnd, cursor: true };
     visiting = me;
     const arrive = () => {
       if (visiting !== me) return;
@@ -774,6 +774,15 @@ export function createPetEngine({ skin, area, emit: emitRaw, sleepAfterMs: sleep
     },
 
     playWithCursor,
+
+    /** 커서에 다가가거나 톡톡 치는 중이면 그 자리에서 그만둔다. 그런 중이 아니면 false */
+    cancelPlay() {
+      if (!visiting?.cursor) return false;
+      endVisit('cancelled');
+      clearTimer();
+      enterIdle();
+      return true;
+    },
 
     /** 지금 몸(히트박스)이 차지한 사각형 (걷는 중이면 지금 위치 기준) */
     get box() {

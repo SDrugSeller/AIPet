@@ -1,10 +1,13 @@
 // @ts-check
 // 커서에 다가가 장난치기: 마우스가 펫 근처에 한동안 멈춰 있으면 가장 가까운 펫이 커서 옆으로 와서 톡톡 친다.
-// 그 뒤 잠깐 안에 사용자가 마우스를 펫 쪽으로 가져오면 반응(react)한다.
+// 오는 중에 사용자가 마우스나 키보드를 쓰면 그만두고, 다 친 뒤 잠깐 안에 마우스를 펫 쪽으로 가져오면 반응(react)한다.
 // 여러 펫을 함께 보고 하나만 보내야 해서 개별 엔진이 아니라 여기서 조정한다. 시계와 입력은 주입받아 테스트할 수 있다.
 
-/** 커서가 펫 몸(히트박스)에서 이 거리(px, DIP) 안에 있어야 다가간다 */
+/** 커서가 펫 몸(히트박스)에서 가로로 이 거리(px, DIP) 안에 있어야 다가간다 */
 export const NEAR_PX = 250;
+/** 세로 범위(펫 몸 높이의 배수): 발에서 위로 1.5배까지, 발 아래(작업 표시줄 등)로 0.5배까지 */
+export const HEIGHT_ABOVE = 1.5;
+export const HEIGHT_BELOW = 0.5;
 /** 키보드·마우스 입력 없이 이만큼(초) 지나야 다가간다 */
 export const STILL_SEC = 3;
 /** 커서가 멈춘 때 근처에 있던 펫은, 기다리는 사이 걸어가 조금 멀어져도 이 거리까지는 다시 온다 */
@@ -20,7 +23,7 @@ const REACT_MOVE_PX = 20;
 
 /**
  * @typedef {{ left: number, right: number, top: number, bottom: number, display: number }} Box
- * @typedef {{ canPlay: boolean, box: Box, playWithCursor: (o: { x: number, y: number, onEnd?: (r: 'done' | 'skipped' | 'cancelled') => void }) => boolean, react: () => boolean }} Engine
+ * @typedef {{ canPlay: boolean, box: Box, playWithCursor: (o: { x: number, y: number, onEnd?: (r: 'done' | 'skipped' | 'cancelled') => void }) => boolean, cancelPlay: () => boolean, react: () => boolean }} Engine
  * @typedef {{ x: number, y: number, display: number }} Cursor
  */
 
@@ -29,6 +32,12 @@ export function distToBox(b, x, y) {
   const dx = Math.max(b.left - x, 0, x - b.right);
   const dy = Math.max(b.top - y, 0, y - b.bottom);
   return Math.hypot(dx, dy);
+}
+
+/** 커서 높이 y가 펫의 세로 범위 안인가 @param {Box} b @param {number} y */
+export function inHeight(b, y) {
+  const h = b.bottom - b.top;
+  return y >= b.bottom - h * HEIGHT_ABOVE && y <= b.bottom + h * HEIGHT_BELOW;
 }
 
 /**
@@ -51,15 +60,27 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
   let awaiting = null;
   /** 커서가 멈춘 때(입력이 1초 끊긴 때) 근처에 있던 펫 id. 다시 입력하면 잊는다. @type {string | null} */
   let noticed = null;
+  /** 지금 다가오거나 톡톡 치는 중인 펫 id @type {string | null} */
+  let playing = null;
+
+  /** 오는 중이거나 치는 중이면 그만두게 한다 @param {string} why */
+  function cancel(why) {
+    if (!playing) return;
+    const id = playing;
+    playing = null;
+    if (getPets().find((p) => p.id === id)?.engine.cancelPlay()) log(id, '다가가다 그만둠', why);
+  }
 
   function tick() {
     if (!enabled()) {
       awaiting = null;
+      cancel('방해 금지/전체화면/숨김/설정 끔');
       return;
     }
     const c = cursor();
     const idle = idleSeconds();
     const pets = getPets();
+    if (idle < 1) cancel('마우스/키보드 사용');
 
     if (awaiting) {
       const w = awaiting;
@@ -71,11 +92,11 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
       }
     }
 
-    /** 다가갈 수 있는 펫과 커서까지의 거리 (갈 수 없으면 null) @param {{ id: string, engine: Engine, free: boolean }} p */
+    /** 다가갈 수 있는 펫과 커서까지의 가로 거리 (세로 범위 밖이거나 갈 수 없으면 null) @param {{ id: string, engine: Engine, free: boolean }} p */
     const reach = (p) => {
       if (!p.free || now() - (last.get(p.id) ?? -Infinity) < PET_COOLDOWN_MS) return null;
       const b = p.engine.box;
-      return b.display === c.display ? distToBox(b, c.x, c.y) : null;
+      return b.display === c.display && inHeight(b, c.y) ? Math.max(b.left - c.x, 0, c.x - b.right) : null;
     };
     const nearest = () => {
       let best = /** @type {{ id: string, engine: Engine, d: number } | null} */ (null);
@@ -102,14 +123,19 @@ export function createCursorPlay({ getPets, cursor, idleSeconds, enabled, stillS
     // 다른 동작(두리번 등)을 하는 중이면 끝날 때까지 기다린다
     if (!best || !best.engine.canPlay) return;
     const { id } = best;
+    playing = id; // 걷지 않는 경우에는 아래 호출 안에서 바로 끝날 수 있어 먼저 적어 둔다
     const started = best.engine.playWithCursor({
       x: c.x,
       y: c.y,
       onEnd: (reason) => {
+        if (playing === id) playing = null;
         if (reason === 'done') awaiting = { id, until: now() + REACT_WINDOW_MS, x: c.x, y: c.y };
       },
     });
-    if (!started) return;
+    if (!started) {
+      playing = null;
+      return;
+    }
     last.set(id, now());
     armed = false;
     noticed = null;

@@ -122,6 +122,7 @@ function fakePet(id, left, display = 1) {
     free: true,
     plays: /** @type {{ x: number, y: number }[]} */ ([]),
     reacts: 0,
+    cancels: 0,
     /** @type {((r: 'done' | 'skipped' | 'cancelled') => void) | undefined} */
     onEnd: undefined,
     engine: {
@@ -130,6 +131,11 @@ function fakePet(id, left, display = 1) {
       playWithCursor: (/** @type {any} */ o) => {
         p.plays.push({ x: o.x, y: o.y });
         p.onEnd = o.onEnd;
+        return true;
+      },
+      cancelPlay: () => {
+        p.cancels++;
+        p.onEnd?.('cancelled');
         return true;
       },
       react: () => {
@@ -256,4 +262,60 @@ test('커서가 멈출 때 근처에 있던 펫은, 기다리는 사이 조금 �
   far.env.idle = STILL_SEC;
   far.ctl.tick();
   assert.equal(far.pets[0].plays.length, 0);
+});
+
+test('세로로는 발에서 위로 펫 키의 1.5배, 아래로 0.5배 안일 때만 다가간다', () => {
+  // 펫: 발 1000, 머리 860 (키 140) → 790 ~ 1070
+  for (const [y, expected] of [[789, 0], [790, 1], [1070, 1], [1071, 0], [500, 0]]) {
+    const { ctl, env, pets } = controllerSetup([fakePet('a', 1000)]);
+    env.cursor = { x: 1100, y, display: 1 };
+    env.idle = STILL_SEC;
+    ctl.tick();
+    assert.equal(pets[0].plays.length, expected, `y=${y}`);
+  }
+});
+
+test('오는 중에 마우스나 키보드를 쓰면 그만두게 하고, 반응도 기다리지 않는다', () => {
+  const { ctl, env, pets } = controllerSetup([fakePet('a', 1000)]);
+  env.idle = STILL_SEC;
+  ctl.tick();
+  env.idle = STILL_SEC + 1;
+  ctl.tick();
+  assert.equal(pets[0].cancels, 0, '가만히 있으면 계속 온다');
+  env.idle = 0;
+  env.cursor = { x: 1040, y: 920, display: 1 };
+  ctl.tick();
+  ctl.tick();
+  assert.deepEqual([pets[0].cancels, pets[0].reacts], [1, 0]);
+
+  // 다 친 뒤의 입력은 취소가 아니다
+  const done = controllerSetup([fakePet('a', 1000)]);
+  done.env.idle = STILL_SEC;
+  done.ctl.tick();
+  done.pets[0].onEnd?.('done');
+  done.env.idle = 0;
+  done.ctl.tick();
+  assert.equal(done.pets[0].cancels, 0);
+});
+
+test('엔진: 다가오는 중에 그만두면 그 자리에 멈추고, 다가가는 중이 아니면 아무것도 하지 않는다', () => {
+  const { engine, seen, tick, cleanup } = engineSetup();
+  try {
+    assert.equal(engine.cancelPlay(), false);
+    /** @type {string[]} */
+    const ends = [];
+    engine.playWithCursor({ x: 1400, y: 950, onEnd: (r) => ends.push(r) });
+    tick(2000);
+    assert.equal(engine.cancelPlay(), true);
+    const stopped = engine.box.left;
+    tick(10_000);
+    assert.equal(engine.pet.anim, 'idle');
+    assert.equal(engine.box.left, stopped, '멈춘 자리에 있다');
+    assert.ok(stopped < 1200, `목적지까지 가지 않았다 (${stopped})`);
+    assert.ok(!seen.includes('nudge'));
+    assert.deepEqual(ends, ['cancelled']);
+    assert.equal(engine.canPlay, true);
+  } finally {
+    cleanup();
+  }
 });
