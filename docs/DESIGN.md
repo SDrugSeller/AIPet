@@ -76,7 +76,7 @@ Renderer (오버레이 창, 전체 화면 크기, 투명)
 | **OpenAI 호환 어댑터** | Ollama, LM Studio, OpenRouter, Gemini 호환 엔드포인트 등 | base URL + (선택) 키 | 앱 |
 
 - **CLI 어댑터 구현 방식**: 공식 CLI를 서브프로세스로 실행해 JSON 스트림을 파싱한다. **ACP(Agent Client Protocol)** 등 표준 프로토콜을 CLI가 지원하면 이를 우선 사용해 어댑터 하나로 여러 CLI를 처리한다 (지원 범위는 구현 시점에 검증).
-- **구현 현황**: Claude Code(도구+권한), Codex CLI(기본 읽기 전용, 설정으로 작업 폴더 샌드박스 쓰기 허용)·Gemini CLI(읽기 전용, 대화 기록은 앱이 이어 붙임), Anthropic API(공식 SDK 스트리밍; Opus/Fable/Sonnet 5.5는 서버 측 fallbacks 베타 사용, 안전 거절 처리), OpenAI 호환(Ollama 등). 외부 서버/계정과의 실제 통신은 가짜 서버·CLI 출력 기반 테스트로만 검증했다.
+- **구현 현황**: Claude Code(도구+권한), Codex CLI(기본 읽기 전용, 설정으로 작업 폴더 샌드박스 쓰기 허용)·Gemini CLI(읽기 전용, 대화 기록은 앱이 이어 붙임), Antigravity CLI(읽기 전용, ACP 세션 유지), Anthropic API(공식 SDK 스트리밍; Opus/Fable/Sonnet 5.5는 서버 측 fallbacks 베타 사용, 안전 거절 처리), OpenAI 호환(Ollama 등). 외부 서버/계정과의 실제 통신은 가짜 서버·CLI 출력 기반 테스트로만 검증했다.
 - **다중 연결**: 연결(`connections[]`: id, name, kind, enabled, skin, persona, options)이 곧 캐릭터다. 연결마다 `AgentHost`+어댑터가 하나씩 만들어지고, 펫 엔진·말풍선·권한 카드도 연결(petId)별로 분리된다. 같은 종류를 여러 개 둘 수 있으며(최대 8) Claude Code는 연결마다 `CLAUDE_CONFIG_DIR`를 달리해 계정을 나눈다. API 키는 `key:<id>`로 연결마다 `safeStorage`에 저장한다. 설정 변경은 `syncPets`가 실행 중인 펫을 추가/제거/갱신한다.
 - **첫 실행 흐름**: 어댑터별 `detect()`로 사용 가능한 백엔드를 자동 탐지 → 설정 화면에서 선택. CLI 미설치/미로그인 시 설치·로그인 안내만 표시한다.
 - **공통 최소 기능**: 텍스트 대화, 스트리밍, 중단, 상태 이벤트. 파일/도구 기능은 어댑터별 선택 지원(capability 플래그로 노출).
@@ -93,7 +93,7 @@ Renderer (오버레이 창, 전체 화면 크기, 투명)
 - CLI 어댑터는 CLI의 권한 요청을 `tool_request`로 중계하고 `respondPermission`으로 응답을 전달한다. API 어댑터는 앱이 직접 게이트한다.
 - 허용 범위(작업 디렉터리)를 설정에서 지정
 - Codex는 승인 요청을 앱으로 넘기지 못해(비대화형 `exec`) 항목별 승인이 불가능하다. 설정(`permissions.codexWrite`, 기본 꺼짐)을 켜면 `--sandbox workspace-write`로 실행해 작업 폴더 안 파일 수정·명령 실행을 자동으로 진행하고(샌드박스가 작업 폴더 밖 쓰기(임시 폴더 제외)와 네트워크를 차단, 읽기는 막지 않음), 실행한 일은 `trace` 이벤트로 대화창에 남긴다. 샌드박스를 끄는 옵션(`danger-full-access`, `--dangerously-bypass-approvals-and-sandbox`)은 쓰지 않는다. Gemini의 `auto_edit`/`yolo`는 개인 계정 이용 종료와 `yolo`의 위험 때문에 보류.
-- 웹 검색은 설정(`permissions.autoAllowWeb`, 기본 꺼짐)으로 허용: Claude Code는 `WebSearch` 승인을 자동 허용(`WebFetch`는 계속 묻는다), Codex는 `-c web_search="live"`, Gemini는 plan 모드의 검색 허용을 시스템 프롬프트로 안내(강제 아님). API/Ollama 연결은 도구가 없어 불가.
+- 웹 검색은 설정(`permissions.autoAllowWeb`, 기본 꺼짐)으로 허용: Claude Code는 `WebSearch` 승인을 자동 허용(`WebFetch`는 계속 묻는다), Codex는 `-c web_search="live"`, Antigravity는 앱이 도구 승인 요청에서 허용/거절, Gemini는 plan 모드의 검색 허용을 시스템 프롬프트로 안내(강제 아님). API/Ollama 연결은 도구가 없어 불가.
 
 **구현 메모 (M4, Claude Code)**: `claude -p --input-format stream-json --output-format stream-json --permission-prompt-tool stdio`로 실행하면 CLI가 도구 사용 전에 stdout으로 `control_request`(`subtype: can_use_tool`, `tool_name`, `input`)를 보내고, 앱이 stdin으로 `control_response`(`behavior: allow|deny`)를 돌려준다. `--setting-sources project,local`로 사용자 전역 허용 규칙이 승인 절차를 우회하지 못하게 한다. 이 프로토콜은 공식 SDK가 쓰는 방식이지만 CLI 버전에 따라 바뀔 수 있으므로 CLI 업데이트 시 `tests/claudeTranslate.test.mjs`와 실제 실행으로 재검증한다.
 
@@ -204,7 +204,7 @@ AIPet/
  ├─ docs/DESIGN.md
  ├─ src/
  │   ├─ main/        (index.js, windows.js, petEngine.js, skin.js, store.js, config.js, menu.js, tray.js, settingsWindow.js)
- │   ├─ main/agent/  (adapter.js, agentHost.js, permissions.js, factory.js, cli.js, claudeCodeAdapter.js, codexCliAdapter.js, geminiCliAdapter.js, anthropicApiAdapter.js, openaiCompatAdapter.js)
+ │   ├─ main/agent/  (adapter.js, agentHost.js, permissions.js, factory.js, cli.js, claudeCodeAdapter.js, codexCliAdapter.js, acpClient.js, antigravityAdapter.js, geminiCliAdapter.js, anthropicApiAdapter.js, openaiCompatAdapter.js)
  │   ├─ shared/      (motion.js: main/renderer 공용 이동 공식, connections.js: 연결 종류/검증)
  │   ├─ preload/     (preload.cjs, settingsPreload.cjs)
  │   ├─ renderer/    (index.html, main.js, chat.js, style.css)  오버레이
@@ -245,14 +245,14 @@ AIPet/
 - 구독 계정별 로그인 순서 (카드에서 단계로 보여 준다):
   - Claude(Pro/Max): Claude Code 설치 → 터미널에서 `claude` 로그인 → 연결 카드의 "다시 확인". 계정이 더 필요하면 "계정 설정 폴더" + "로그인 명령 복사".
   - ChatGPT(Codex): `npm i -g @openai/codex` → `codex login`.
-  - Google(Gemini): `npm i -g @google/gemini-cli` → `gemini`로 로그인 (또는 `GEMINI_API_KEY`). 로그인 여부는 앱이 정확히 알 수 없다.
+  - Google 개인 계정(Antigravity): 연결 카드의 "앱 전용으로 설치하기" → "로그인하기". 유료 API 키·기업 라이선스는 Gemini CLI(`npm i -g @google/gemini-cli`).
   - API 키형(Anthropic API, OpenAI 호환): 키 입력.
 - 만들 것: (1) 연결 추가 시 "무엇으로 연결할까요?"(구독 계정 / API 키 / 무료·로컬) 선택, (2) 종류별 설치·로그인 단계와 복사 가능한 명령, (3) CLI가 설치되면 자동 감지(주기적 재확인)해서 "다시 확인" 없이 갱신, (4) 첫 실행 시 아무것도 감지되지 않으면 안내 카드를 먼저 보여 주기.
 - 확인 필요: 구독 계정을 서드파티 앱에서 CLI로 호출하는 방식이 각 제공사 약관에 맞는지는 확인하지 못했다. 배포 전 재검토(4.3).
 - 무료로 쓰는 방법 (2026-11 조사, 한도와 정책은 자주 바뀌므로 구현 시 재확인):
   - ChatGPT 무료 계정: Codex CLI를 ChatGPT 로그인으로 쓰면 Free 플랜에도 포함(한도 있음, Codex Cloud 제외).
   - Gemini API 무료 키(AI Studio): 한도는 AI Studio 콘솔에서 확인. 무료 티어 요청은 Google 제품 개선에 쓰일 수 있다. OpenAI 호환 연결로 쓸 수 있다: 주소 `https://generativelanguage.googleapis.com/v1beta/openai/`, 키는 Bearer, 모델은 직접 입력(미검증).
-  - Gemini CLI의 개인 Google 로그인 무료 이용은 2026-06-18에 종료되고 Antigravity CLI로 대체됐다 (2026-11-06 사용자 PC에서 `IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals`로 확인). 현재 Gemini CLI 어댑터의 안내("gemini로 로그인")를 재검토하고, 필요하면 Antigravity CLI 어댑터를 따로 조사한다.
+  - Gemini CLI의 개인 Google 로그인 무료 이용은 2026-06-18에 종료되고 Antigravity CLI로 대체됐다 (2026-11-06 사용자 PC에서 `IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals`로 확인). 0.4.0에서 Antigravity 연결을 추가하고, Gemini CLI 안내는 유료 API 키·기업 라이선스 전용으로 고쳤다.
   - 로컬: Ollama 등 (이미 지원).
 
 ## 12. 다음 작업 (진행 순서)
@@ -264,13 +264,12 @@ AIPet/
    - 앱 아이콘은 `build/icon.png`(1024×1024, 0.1.18부터 AiP 고양이 로고). 트레이 아이콘은 이와 별개로 스킨의 idle 첫 프레임을 쓴다. `tools/make-icon.cjs`는 이전의 임시 아이콘 생성기라 실행하면 로고를 덮어쓴다.
    - 개발 환경 주의: 셸에 `ELECTRON_RUN_AS_NODE=1`이 설정돼 있으면(예: VS Code 터미널) `npx electron`/`electron-builder` 실행이 일반 Node로 동작해 실패한다. `env -u ELECTRON_RUN_AS_NODE`로 해제하고 실행한다.
    - **남은 확인**: (e) 설치본의 "로그인 시 자동 시작" 등록(시스템 설정을 바꿔서 확인하지 않음), **코드 서명 없음**(SmartScreen 경고, 배포 시 인증서 필요), 다른 PC·깨끗한 계정에서의 설치, "모든 사용자용" 설치의 앱 안 업데이트(관리자 확인창), macOS 빌드는 미작업. (사용자 스킨 폴더는 구현함: 5.4 "스킨 위치")
-2. **첫 실행 안내** (11장): 연결 종류 선택(구독/API 키/무료·로컬), 종류별 설치·로그인 단계, CLI 자동 감지, Gemini 무료 키 프리셋. Gemini CLI 안내 문구 재검토.
+2. **첫 실행 안내** (11장): 연결 종류 선택(구독/API 키/무료·로컬), 종류별 설치·로그인 단계, CLI 자동 감지, Gemini 무료 키 프리셋.
 3. **API 연결의 도구 루프** (후순위, 규모 큼): 현재 Anthropic API/OpenAI 호환 연결은 대화만 가능하다. 앱이 읽기/검색/쓰기/명령 도구를 정의하고 작업 폴더 안에서만 실행하며, 쓰기·명령은 기존 승인 카드로 묻는다. 어댑터별 도구 호출 형식 변환과 경로 검증 테스트가 필요하다. 이후 Codex/Gemini CLI의 읽기 전용 제한 해제(각 CLI의 승인 프로토콜 검증 후)도 검토.
-4. **(보류) Antigravity CLI(`agy`) 연결** — 필요할 때 진행. 2026-06-18부터 개인 Google 계정의 Gemini CLI 이용이 종료되어(사용자 PC에서 `IneligibleTierError`로 확인) 그 후속인 Antigravity CLI를 연결하는 작업이다. 코드 규모는 Codex/Gemini 어댑터(각 약 180줄)와 비슷하지만, **착수 전에 아래를 먼저 확인해야 한다.** 이 PC에는 `agy`가 설치되어 있지 않다.
-   - 알려진 것(검색, 대부분 제3자 자료): 비대화 실행 `agy -p`, `--output-format text|json|stream-json`, `--input-format text|stream-json`(stdin), `--print-timeout`(기본 5분), 로그인은 대화형으로 한 번 해 두면 캐시된 자격증명 사용. 공식 문서: https://antigravity.google/docs/cli/headless
-   - 무료: 개인(Individual) 플랜 $0, 탭 완성/명령은 무제한, **에이전트 작업은 주간 할당량**(수치 비공개, 검색 같은 도구 사용은 더 빨리 닳을 가능성, 무료는 금방 소진된다는 후기). 유료 Google AI Pro/Ultra는 5시간 단위 갱신.
-   - 확인할 것 (막힐 수 있음): ① **읽기 전용 실행 옵션**이 있는가(Codex `--sandbox read-only`, Gemini `--approval-mode plan`에 해당). 없으면 안전하게 연결할 수 없고, 승인 중계 설계가 필요해 작업이 훨씬 커진다. ② `stream-json` 이벤트 구조(텍스트 조각, 도구 사용, 오류). ③ 프롬프트를 stdin(`--input-format stream-json`)으로 보낼 수 있는가(`-p`로 프롬프트를 주면 stdin을 읽지 않는다는 보고가 있음; 앱 원칙은 사용자 입력을 인자로 넘기지 않는 것). ④ 모델/말투(시스템 프롬프트) 지정 방법(`--model` 없음 보고). ⑤ 파이프로 실행할 때 출력이 비는 알려진 버그(https://github.com/google-antigravity/antigravity-cli/issues/76, 1.1.1에서 수정됐다고 하나 미검증)가 설치 버전에서 해결됐는가. ⑥ 계정 자격 오류("이 계정은 Antigravity를 쓸 수 없다")가 나는가.
-   - 시작 방법: 사용자가 `agy`를 설치·로그인한 뒤 `agy --help`와 `agy -p "한 문장으로 인사해" --output-format stream-json` 결과를 확인한다. ①이 안 되면 대화·검색 전용(도구 끄기) 옵션을 찾아보고, 그것도 없으면 연결을 보류한다.
-   - 대안: 무료로 대화+검색이 목적이면 Codex(ChatGPT 무료 계정, 이미 지원)가 지금 가장 현실적이다. Gemini API 무료 키 + Google 검색 연결(grounding) 어댑터도 후보(OpenAI 호환 연결은 검색 기능을 켜 주지 못한다).
+4. **Antigravity CLI(`agy`) 연결** — 구현 완료 (0.4.0, agy 1.6.1로 확인)
+   - 구조: `acpClient.js`(stdio JSON-RPC) + `antigravityAdapter.js`가 `agy acp`를 띄워 두고 세션 하나를 이어 쓴다. 10분 동안 쓰지 않으면 프로세스를 끄고 다음 질문에서 `session/resume`으로 잇는다. 말투는 `_meta.antigravity.systemPrompt.append`(`_meta.systemPrompt`는 무시됨), 기본 모델은 `gemini-helium-low`.
+   - **읽기 전용은 agy 기본 설정에 기대지 않는다.** 기본 모드는 작업 폴더의 파일을 묻지 않고 고치고, 작업 폴더의 `.agents/hooks.json` 명령을 승인 없이 실행하며, plan 모드는 지시일 뿐이다. 그래서 세 겹으로 막는다: ① 앱 전용 `--gemini-dir`의 설정에서 쓰기·명령·MCP 거부 + strict, ② 앱 전용 PreToolUse 훅이 모든 도구를 앱의 승인으로 보냄(훅은 실패하면 열리므로 ①과 함께 써야 함), ③ 실행 폴더는 앱 전용 빈 폴더. 웹 검색은 ②로만 막힌다. 승인하지 않은 수정·명령이 끝났다는 신호가 오면 프로세스를 끈다.
+   - 설치: `agyInstaller.js`가 공식 매니페스트의 파일을 받아 SHA-512와 Google LLC 서명을 확인한다. 로그인은 `agy login`(창 없이, 브라우저), 상태는 `agy login --status`. 자격 증명은 Windows 자격 증명 관리자에 있어 앱 전용 폴더와 무관하게 공유된다.
+   - 한계: 폴더 목록 도구가 없음, 자동 업데이트를 끄는 환경변수(`AGY_CLI_DISABLE_AUTO_UPDATE`)는 문서에 없는 값. agy 버전이 바뀌면 읽기 전용이 지켜지는지 다시 확인해야 한다.
 5. 알려진 제약: 펫끼리 겹침 회피 없음, 외부 서버/계정과의 실제 통신은 가짜 서버 기반으로만 검증, 구독 계정의 CLI 호출이 각 제공사 약관에 맞는지 미확인.
 

@@ -1,8 +1,9 @@
 // @ts-check
-// 앱이 직접 설치한 도구(전용 Node.js, Codex CLI)의 위치. Electron에 의존하지 않는다.
+// 앱이 직접 설치한 도구(전용 Node.js, Codex CLI, Antigravity CLI)의 위치. Electron에 의존하지 않는다.
 // 모든 것은 한 폴더(userData/tools) 아래에만 둔다: 시스템에 설치하지 않고, 관리자 권한도 PATH 변경도 필요 없으며, 폴더를 지우면 깨끗이 사라진다.
 //   <root>/node/          전용 Node.js (node.exe, node_modules/npm)
 //   <root>/npm/           npm 전역 설치 위치 (--prefix). 여기에 codex가 설치된다
+//   <root>/agy/           Antigravity CLI (agy.exe 하나)
 //   <root>/downloads/     내려받는 중인 파일 (끝나면 지운다)
 //   <root>/cache/         npm 캐시 (설치가 끝나면 지운다)
 import fs from 'node:fs';
@@ -36,6 +37,16 @@ export function privateNode(root = rootDir ?? '') {
 
 /** npm 전역 설치 위치 @param {string} [root] */
 export const privateNpmPrefix = (root = rootDir ?? '') => path.join(root, 'npm');
+
+/** Antigravity CLI를 두는 폴더 @param {string} [root] */
+export const privateAgyDir = (root = rootDir ?? '') => path.join(root, 'agy');
+
+/** 앱이 설치한 agy.exe @param {string} [root] @returns {string | null} */
+export function privateAgyBinary(root = rootDir ?? '') {
+  if (!root) return null;
+  const p = path.join(privateAgyDir(root), 'agy.exe');
+  return isFile(p) ? p : null;
+}
 
 /**
  * 앱이 설치한 codex.exe를 찾는다. npm 패키지 안의 네이티브 실행 파일이라 Node 없이 바로 실행된다.

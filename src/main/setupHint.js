@@ -3,7 +3,7 @@
 
 /** 말풍선에 보여 줄 한 줄 안내 */
 export const SETUP_HINT_TEXT =
-  '아직 쓸 수 있는 AI가 연결되지 않았어요. Claude Code·Codex·Gemini CLI를 설치하고 로그인하거나, 설정에서 API 키를 입력해 주세요.';
+  '아직 쓸 수 있는 AI가 연결되지 않았어요. Claude Code·Codex·Antigravity를 설치하고 로그인하거나, 설정에서 API 키를 입력해 주세요.';
 
 /**
  * 안내를 보여야 하는가: 연결이 하나 이상 있고, 전부 점검이 끝났는데, 그중 쓸 수 있는 게 하나도 없을 때.

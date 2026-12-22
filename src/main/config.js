@@ -80,6 +80,11 @@ export function createConfig({ store, personas, userDataDir, env = process.env }
     },
 
     /** @param {string} id */
+    antigravity(id) {
+      return { path: opt(id, 'path'), model: opt(id, 'model'), workDir: this.workDir(), readRoots: this.policy().readRoots, persona: persona(id), web: store.get().permissions.autoAllowWeb };
+    },
+
+    /** @param {string} id */
     gemini(id) {
       return { path: opt(id, 'path'), model: opt(id, 'model'), workDir: this.workDir(), persona: persona(id), web: store.get().permissions.autoAllowWeb };
     },

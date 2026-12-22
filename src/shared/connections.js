@@ -6,7 +6,7 @@
 export const MAX_CONNECTIONS = 8;
 
 /**
- * @typedef {'claude-code' | 'codex-cli' | 'gemini-cli' | 'anthropic-api' | 'openai-compat'} Kind
+ * @typedef {'claude-code' | 'codex-cli' | 'antigravity-cli' | 'gemini-cli' | 'anthropic-api' | 'openai-compat'} Kind
  * @typedef {{
  *   id: string, name: string, kind: Kind, enabled: boolean, skin: string, persona: string,
  *   options: Record<string, string | boolean>,
@@ -25,6 +25,12 @@ export const KINDS = {
   },
   'codex-cli': {
     label: 'Codex CLI',
+    tools: false,
+    optionTypes: { path: 'str', model: 'str' },
+    defaults: { path: '', model: '' },
+  },
+  'antigravity-cli': {
+    label: 'Antigravity',
     tools: false,
     optionTypes: { path: 'str', model: 'str' },
     defaults: { path: '', model: '' },

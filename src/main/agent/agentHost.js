@@ -382,8 +382,14 @@ export function createAgentHost({
       emitState();
     },
 
+    /** 어댑터가 띄워 둔 프로세스를 끝낸다 (실행 파일을 바꾸거나 지우기 전). 다음 질문 때 다시 뜬다 */
+    release() {
+      for (const a of adapters) a.dispose?.();
+    },
+
     dispose() {
       running?.abort();
+      for (const a of adapters) a.dispose?.();
     },
   };
 }

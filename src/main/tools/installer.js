@@ -37,23 +37,23 @@ export function parseShasums(text, suffix) {
 /** @typedef {{ code: number | null, stdout: string, stderr: string, error?: string, aborted?: boolean }} ProcResult */
 
 /** @param {string} url @param {AbortSignal} [signal] */
-async function defaultFetchText(url, signal) {
+export async function fetchTextFrom(url, signal) {
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }
 
 /**
- * 파일을 내려받으면서 SHA-256을 계산한다. nodejs.org의 https 주소만 받는다.
- * @param {{ url: string, dest: string, signal?: AbortSignal, onProgress?: (received: number, total: number) => void }} p
- * @returns {Promise<string>} sha256
+ * 파일을 내려받으면서 해시를 계산한다. 정해 둔 공식 주소(기본: nodejs.org)로 시작하는 것만 받는다.
+ * @param {{ url: string, dest: string, signal?: AbortSignal, onProgress?: (received: number, total: number) => void, allow?: string, algorithm?: 'sha256' | 'sha512' }} p
+ * @returns {Promise<string>} 해시 (16진수)
  */
-async function defaultDownload({ url, dest, signal, onProgress }) {
-  if (!url.startsWith('https://nodejs.org/')) throw new Error('허용하지 않는 주소예요');
+export async function downloadFile({ url, dest, signal, onProgress, allow = 'https://nodejs.org/', algorithm = 'sha256' }) {
+  if (!url.startsWith(allow)) throw new Error('허용하지 않는 주소예요');
   const res = await fetch(url, { signal });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   const total = Number(res.headers.get('content-length')) || 0;
-  const hash = createHash('sha256');
+  const hash = createHash(algorithm);
   const out = fs.createWriteStream(dest);
   let received = 0;
   let lastTick = 0;
@@ -80,7 +80,7 @@ async function defaultDownload({ url, dest, signal, onProgress }) {
  * @param {{ file: string, args: string[], env?: NodeJS.ProcessEnv, cwd?: string, signal?: AbortSignal, timeoutMs?: number }} p
  * @returns {Promise<ProcResult>}
  */
-function defaultRunProc({ file, args, env, cwd, signal, timeoutMs = 120_000 }) {
+export function runProcess({ file, args, env, cwd, signal, timeoutMs = 120_000 }) {
   return new Promise((resolve) => {
     const e = { ...(env ?? process.env) };
     delete e.ELECTRON_RUN_AS_NODE;
@@ -120,7 +120,7 @@ function defaultRunProc({ file, args, env, cwd, signal, timeoutMs = 120_000 }) {
 /** Windows에 들어 있는 tar(bsdtar)로 zip을 푼다 @param {string} zip @param {string} destDir @param {AbortSignal} [signal] */
 async function defaultExtractZip(zip, destDir, signal) {
   const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
-  const r = await defaultRunProc({ file: tar, args: ['-xf', zip, '-C', destDir], signal, timeoutMs: 5 * 60_000 });
+  const r = await runProcess({ file: tar, args: ['-xf', zip, '-C', destDir], signal, timeoutMs: 5 * 60_000 });
   if (r.code !== 0) throw new Error(r.error ?? (r.stderr.trim() || `tar 종료 코드 ${r.code}`));
 }
 
@@ -133,20 +133,20 @@ const messageOf = (e) => String(/** @type {Error} */ (e)?.message ?? e);
  *   root: string,
  *   platform?: string,
  *   arch?: string,
- *   fetchText?: typeof defaultFetchText,
- *   download?: typeof defaultDownload,
+ *   fetchText?: typeof fetchTextFrom,
+ *   download?: typeof downloadFile,
  *   extractZip?: typeof defaultExtractZip,
- *   runProc?: typeof defaultRunProc,
+ *   runProc?: typeof runProcess,
  * }} opts
  */
 export function createInstaller({
   root,
   platform = process.platform,
   arch = process.arch,
-  fetchText = defaultFetchText,
-  download = defaultDownload,
+  fetchText = fetchTextFrom,
+  download = downloadFile,
   extractZip = defaultExtractZip,
-  runProc = defaultRunProc,
+  runProc = runProcess,
 }) {
   /**
    * Codex를 설치(이미 있으면 최신으로 다시 설치)한다.

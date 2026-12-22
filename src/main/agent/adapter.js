@@ -34,6 +34,7 @@
  * @property {(id: string, allow: boolean, message?: string) => void} respondPermission  tool_request에 대한 사용자 응답
  * @property {() => void} abort
  * @property {() => void} [reset]  대화 맥락 초기화
+ * @property {() => void} [dispose]  계속 띄워 둔 프로세스가 있으면 끝낸다 (펫을 없앨 때, 도구를 새로 설치하거나 지울 때)
  */
 
 /** 말투를 고르지 못했을 때 쓰는 기본 말투 (personas/기본.txt와 같은 내용) */

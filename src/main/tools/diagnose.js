@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findOnPath, findStoreAppDirs, run } from '../agent/cli.js';
-import { privateCodexBinary } from './toolPaths.js';
+import { privateAgyBinary, privateCodexBinary } from './toolPaths.js';
 
 /** 후보 하나의 결과 상태: ok(실행됨) | blocked(Windows가 막음) | fail(실행했지만 실패) | none(파일 없음) */
 /** @typedef {{ label: string, bin: string, exists: boolean, state: 'ok' | 'blocked' | 'fail' | 'none', detail: string, used: boolean }} Candidate */
@@ -129,7 +129,7 @@ export function decide({ tool, candidates, login, net, installable, hasCustomPat
   const own = candidates.find((c) => c.label.startsWith('앱 전용'));
 
   if (used?.state === 'ok') {
-    if (login !== null && /not logged|로그인.*(안|필요)|not authenticated/i.test(login)) {
+    if (login !== null && /not (logged|signed) in|not logged|로그인.*(안|필요)|not authenticated/i.test(login)) {
       return { level: 'warn', headline: `${tool}는 실행되지만 로그인이 필요해요.`, advice: '"로그인하기"(또는 터미널에서 로그인)를 한 뒤 "다시 확인"을 눌러 주세요.', recommend: 'login' };
     }
     return { level: 'ok', headline: `문제를 찾지 못했어요. ${tool}가 정상으로 실행돼요.`, advice: '그래도 안 되면 아래 자세한 내용을 복사해서 보내 주세요.', recommend: null };
@@ -291,6 +291,17 @@ export function codexCandidates({ configPath, toolsRoot, storeExe, env = process
   for (const name of ['codex.cmd', 'codex.exe']) out.push({ label: 'npm 전역 설치', bin: path.join(npmDir, name) });
   out.push({ label: '앱 전용 설치본(AIPet이 설치)', bin: privateCodexBinary(toolsRoot) ?? '' });
   for (const dir of findStoreAppDirs('OpenAI.Codex')) out.push({ label: 'Codex 데스크톱(Store 앱)', bin: path.join(dir, ...storeExe) });
+  return out.filter((c) => c.bin);
+}
+
+/** Antigravity 후보: 설정 경로 → PATH → 공식 설치 위치 → 앱 전용 설치본 @param {{ configPath: string, toolsRoot: string, env?: NodeJS.ProcessEnv }} p */
+export function antigravityCandidates({ configPath, toolsRoot, env = process.env }) {
+  /** @type {{ label: string, bin: string }[]} */
+  const out = [];
+  if (configPath) out.push({ label: '설정에서 지정한 경로', bin: configPath });
+  out.push({ label: 'PATH(터미널에서 쓰는 agy)', bin: findOnPath('agy', env) ?? '' });
+  if (env.LOCALAPPDATA) out.push({ label: '공식 설치 위치(agy/bin)', bin: path.join(env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe') });
+  out.push({ label: '앱 전용 설치본(AIPet이 설치)', bin: privateAgyBinary(toolsRoot) ?? '' });
   return out.filter((c) => c.bin);
 }
 

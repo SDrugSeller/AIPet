@@ -18,17 +18,18 @@ contextBridge.exposeInMainWorld('aipetSettings', {
   loginCommand: (/** @type {string} */ connectionId) => invoke('settings:login-command', connectionId),
   pickDir: () => invoke('settings:pick-dir'),
 
-  // 설치하기 / 로그인하기 (Codex)
+  // 설치하기 / 로그인하기 (Codex, Antigravity)
   toolsInstall: (/** @type {string} */ tool) => invoke('settings:tools-install', tool),
   toolsCancel: () => invoke('settings:tools-cancel'),
   toolsLogin: (/** @type {string} */ connectionId) => invoke('settings:tools-login', connectionId),
+  toolsLogout: () => invoke('settings:tools-logout'),
   toolsCancelLogin: () => invoke('settings:tools-cancel-login'),
   toolsOpenLoginUrl: (/** @type {string} */ url) => invoke('settings:tools-open-login-url', url),
   /** 연결의 "모델" 칸에 보여 줄 고를 수 있는 모델 목록 */
   models: (/** @type {string} */ connectionId) => invoke('settings:models', connectionId),
   toolsInfo: () => invoke('settings:tools-info'),
   toolsReinstall: (/** @type {string} */ tool) => invoke('settings:tools-reinstall', tool),
-  toolsRemove: (/** @type {'codex' | 'all'} */ scope) => invoke('settings:tools-remove', scope),
+  toolsRemove: (/** @type {'codex' | 'all' | 'agy'} */ scope) => invoke('settings:tools-remove', scope),
   /** 연결 하나의 원인을 진단한다 (후보 실행 파일 실행, 로그인, 폴더, 인터넷) */
   diagnose: (/** @type {string} */ connectionId) => invoke('settings:diagnose', connectionId),
 

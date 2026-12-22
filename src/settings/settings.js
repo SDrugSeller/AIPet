@@ -78,6 +78,10 @@ const FIELDS = /** @type {Record<string, { key: string, type: 'bool' | 'text' | 
     { key: 'path', type: 'text', label: 'codex 실행 파일 경로', hint: '(비우면 자동 탐지)', placeholder: '자동 탐지' },
     { key: 'model', type: 'text', label: '모델', hint: '(비우면 Codex 기본값. 목록에서 고르거나 직접 입력해요)', placeholder: '예: gpt-5-codex' },
   ],
+  'antigravity-cli': [
+    { key: 'path', type: 'text', label: 'agy 실행 파일 경로', hint: '(비우면 자동 탐지)', placeholder: '자동 탐지' },
+    { key: 'model', type: 'text', label: '모델', hint: '(비우면 한도를 가장 적게 쓰는 모델. 목록에서 고르거나 직접 입력해요. High·XHigh는 한도가 더 빨리 줄어요)', placeholder: '예: gemini-helium-low' },
+  ],
   'gemini-cli': [
     { key: 'path', type: 'text', label: 'gemini 실행 파일 경로', hint: '(비우면 자동 탐지)', placeholder: '자동 탐지' },
     { key: 'model', type: 'text', label: '모델', hint: '(비우면 Gemini 기본값. 자주 쓰는 모델을 고르거나 직접 입력해요)', placeholder: '예: gemini-2.5-pro' },
@@ -98,7 +102,8 @@ const FIELDS = /** @type {Record<string, { key: string, type: 'bool' | 'text' | 
 const KIND_NOTE = /** @type {Record<string, string>} */ ({
   'claude-code': '파일 읽기/쓰기와 명령 실행까지 할 수 있어요 (쓰기·실행은 기본으로 말풍선에서 허용해야 해요. "권한" 탭에서 묻지 않고 허용하도록 바꿀 수 있어요).',
   'codex-cli': '기본은 읽기 전용이에요 (파일을 바꾸지 않아요). "권한" 탭에서 작업 폴더 안의 파일 수정·명령 실행을 허용할 수 있어요. 터미널에서 codex login으로 로그인해 두세요.',
-  'gemini-cli': '읽기 전용(plan 모드)으로 실행돼요. 터미널에서 gemini로 로그인하거나 GEMINI_API_KEY를 설정해 두세요.',
+  'antigravity-cli': '개인 Google 계정으로 Gemini를 써요. 무료 계정도 되지만 한도가 주 단위로 정해져 있어요. 읽기 전용이라 파일을 바꾸지 않아요. 대화 내용은 Google의 제품 개선과 학습에 쓰일 수 있고 사람이 볼 수도 있으니, 민감한 내용이나 회사 자료는 넣지 마세요.',
+  'gemini-cli': '개인 Google 계정으로는 쓸 수 없어요(2026-06-18 종료). 개인 계정이라면 "Antigravity" 연결을 추가해 주세요. 유료 Gemini API 키(GEMINI_API_KEY)나 기업 라이선스가 있을 때만 쓰고, 읽기 전용(plan 모드)으로 실행돼요.',
   'anthropic-api': '대화만 해요 (도구 없음). 키를 확인하는 요청은 토큰을 쓰지 않아요.',
   'openai-compat': '대화만 해요 (도구 없음). Ollama, LM Studio, OpenRouter 등 OpenAI 호환 서버를 쓸 수 있어요.',
 });
@@ -200,7 +205,8 @@ function buildDiagView(id) {
       actions.replaceChildren();
       if (r.recommend === 'install') {
         action('앱 전용으로 설치하기', async () => {
-          const s = await api.toolsInstall('codex-cli');
+          const kind = state.settings.connections.find((/** @type {any} */ c) => c.id === connId)?.kind;
+          const s = await api.toolsInstall(kind);
           if (s) apply(s.state);
         });
       } else if (r.recommend === 'login') {
@@ -231,11 +237,16 @@ async function refreshToolsInfo() {
   renderToolsTab();
 }
 
-const toolsUi = (() => {
+/**
+ * 앱이 대신 설치해 주는 도구의 카드 하나.
+ * @param {{ tool: string, name: string, info: 'codex' | 'agy', scope: 'codex' | 'agy', removeText: string, note: string, extra: (row: HTMLElement) => HTMLElement }} spec
+ *   extra: 이 도구에만 있는 버튼을 만들어 돌려준다
+ */
+function buildToolCard(spec) {
   const box = $('#toolsBox');
   const card = el('article', 'card');
   const title = el('header');
-  title.append(el('strong', '', 'Codex'));
+  title.append(el('strong', '', spec.name));
   const badge = el('span', 'badge');
   title.append(badge);
   const lines = el('pre', 'info');
@@ -248,67 +259,114 @@ const toolsUi = (() => {
   installBtn.type = 'button';
   const cancelBtn = el('button', '', '취소');
   cancelBtn.type = 'button';
-  const removeBtn = el('button', '', 'Codex 삭제');
+  const removeBtn = el('button', '', `${spec.name} 삭제`);
   removeBtn.type = 'button';
-  const removeAllBtn = el('button', '', '전용 Node.js까지 모두 지우기');
-  removeAllBtn.type = 'button';
-  row.append(installBtn, cancelBtn, removeBtn, removeAllBtn);
+  row.append(installBtn, cancelBtn, removeBtn);
+  const extraBtn = spec.extra(row);
   card.append(title, lines, bar, status, row, note);
   box.append(card);
 
   installBtn.addEventListener('click', async () => {
-    const installed = !!toolsInfo?.codex?.installed;
-    if (installed && !window.confirm('앱 전용 Codex를 지우고 새로 설치할까요? (로그인 정보는 그대로예요)')) return;
-    const r = installed ? await api.toolsReinstall('codex-cli') : await api.toolsInstall('codex-cli');
+    const installed = !!toolsInfo?.[spec.info]?.installed;
+    if (installed && !window.confirm(`앱 전용 ${spec.name}를 지우고 새로 설치할까요? (로그인 정보는 그대로예요)`)) return;
+    const r = installed ? await api.toolsReinstall(spec.tool) : await api.toolsInstall(spec.tool);
     if (r) apply(r.state);
     if (r && !r.started) flashSaved('지금은 다른 작업을 하는 중이에요');
   });
   cancelBtn.addEventListener('click', () => api.toolsCancel());
-  /** @param {'codex' | 'all'} scope @param {string} msg */
-  const remove = async (scope, msg) => {
-    if (!window.confirm(msg)) return;
-    const r = await api.toolsRemove(scope);
-    if (!r) return;
-    apply(r.state);
-    flashSaved(r.result.ok ? '지웠어요' : r.result.reason);
-    await refreshToolsInfo();
-  };
-  removeBtn.addEventListener('click', () => remove('codex', '앱 전용으로 설치한 Codex를 삭제할까요?\n(전용 Node.js와 로그인 정보는 그대로 남아요)'));
-  removeAllBtn.addEventListener('click', () => remove('all', '앱 전용 폴더의 Codex와 전용 Node.js를 모두 지울까요?\n(로그인 정보는 지우지 않아요. 나중에 다시 설치할 수 있어요)'));
-  return { badge, lines, note, bar, status, installBtn, cancelBtn, removeBtn, removeAllBtn };
-})();
+  removeBtn.addEventListener('click', () => removeTool(spec.scope, spec.removeText));
+  note.textContent = spec.note;
+
+  /** 상태를 화면에 반영한다 @param {string[]} infoLines @param {boolean} extraShown */
+  function update(infoLines, extraShown) {
+    const t = state.tools ?? { install: { phase: 'idle' }, login: { phase: 'idle' } };
+    const mine = t.install.tool === spec.tool;
+    const busy = t.install.phase === 'running';
+    const installing = busy && mine;
+    const it = toolsInfo?.[spec.info];
+    badge.textContent = installing ? '설치 중…' : !toolsInfo ? '확인 중…' : it?.installed ? (it.runnable ? '설치됨' : '설치됨(실행 안 됨)') : '설치 안 됨';
+    badge.className = `badge ${installing || !toolsInfo ? '' : it?.installed && it.runnable ? 'ok' : it?.installed ? 'bad' : ''}`;
+    lines.textContent = infoLines.join('\n');
+    bar.hidden = !installing;
+    if (installing && t.install.percent !== null) bar.value = t.install.percent;
+    else bar.removeAttribute('value');
+    status.textContent = installing ? t.install.message : mine && t.install.phase === 'error' ? `설치하지 못했어요: ${t.install.reason}` : mine && t.install.phase === 'done' ? t.install.message : '';
+    installBtn.hidden = busy;
+    installBtn.textContent = it?.installed ? '새로 설치 (지우고 다시 설치)' : '설치하기';
+    cancelBtn.hidden = !installing;
+    removeBtn.hidden = busy || !it?.installed;
+    extraBtn.hidden = busy || !extraShown;
+  }
+  return { update };
+}
+
+/** 물어본 뒤 앱 전용 설치본을 지운다 @param {'codex' | 'all' | 'agy'} scope @param {string} msg */
+async function removeTool(scope, msg) {
+  if (!window.confirm(msg)) return;
+  const r = await api.toolsRemove(scope);
+  if (!r) return;
+  apply(r.state);
+  flashSaved(r.result.ok ? '지웠어요' : r.result.reason);
+  await refreshToolsInfo();
+}
+
+const codexToolCard = buildToolCard({
+  tool: 'codex-cli',
+  name: 'Codex',
+  info: 'codex',
+  scope: 'codex',
+  removeText: '앱 전용으로 설치한 Codex를 삭제할까요?\n(전용 Node.js와 로그인 정보는 그대로 남아요)',
+  note: '공식 사이트(nodejs.org)에서 받은 Node.js로 앱 전용 폴더에 설치해요. 관리자 권한이 필요 없고, 지워도 로그인 정보는 남아요. 앱 전용 설치본은 터미널의 codex 명령과는 별개예요.',
+  extra(row) {
+    const b = el('button', '', '전용 Node.js까지 모두 지우기');
+    b.type = 'button';
+    b.addEventListener('click', () => removeTool('all', '앱 전용 폴더의 Codex와 전용 Node.js를 모두 지울까요?\n(로그인 정보는 지우지 않아요. 나중에 다시 설치할 수 있어요)'));
+    row.append(b);
+    return b;
+  },
+});
+
+const agyToolCard = buildToolCard({
+  tool: 'antigravity-cli',
+  name: 'Antigravity',
+  info: 'agy',
+  scope: 'agy',
+  removeText: '앱 전용으로 설치한 Antigravity를 삭제할까요?\n(로그인은 Windows에 저장돼 있어서 그대로 남아요. 로그인까지 지우려면 먼저 "로그아웃"을 눌러 주세요)',
+  note: 'Google의 공식 저장소에서 실행 파일 하나(약 310MB)를 받아 해시와 Google 서명을 확인하고 앱 전용 폴더에 둬요. 관리자 권한이 필요 없고 PATH도 바꾸지 않아요. 새 버전은 "새로 설치"로 받아요.',
+  extra(row) {
+    const b = el('button', '', '로그아웃');
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      if (!window.confirm('이 PC의 Antigravity에서 로그아웃할까요?\n터미널에서 쓰는 agy도 같은 로그인을 써서 함께 로그아웃돼요.')) return;
+      const r = await api.toolsLogout();
+      if (!r) return;
+      apply(r.state);
+      flashSaved(r.result.ok ? '로그아웃했어요' : r.result.reason);
+    });
+    row.append(b);
+    return b;
+  },
+});
 
 const toolsDiag = buildDiagView('');
 
 function renderToolsTab() {
-  const u = toolsUi;
   const t = state.tools ?? { install: { phase: 'idle' }, login: { phase: 'idle' } };
   const installing = t.install.phase === 'running';
   const info = toolsInfo;
-  const codex = info?.codex;
-  u.badge.textContent = installing ? '설치 중…' : !info ? '확인 중…' : codex?.installed ? (codex.runnable ? '설치됨' : '설치됨(실행 안 됨)') : '설치 안 됨';
-  u.badge.className = `badge ${installing || !info ? '' : codex?.installed && codex.runnable ? 'ok' : codex?.installed ? 'bad' : ''}`;
-  u.lines.textContent = info
-    ? [
-        codex.installed ? `Codex: ${codex.version || '실행하지 못했어요'} · ${codex.sizeMb.toLocaleString('en-US')}MB` : 'Codex: 앱 전용으로 설치된 것이 없어요',
-        `전용 Node.js: ${info.node.installed ? `${info.node.version || '?'} · ${info.node.sizeMb.toLocaleString('en-US')}MB` : '없음'}`,
-        `설치 위치: ${info.dir} (합계 ${info.totalMb.toLocaleString('en-US')}MB)`,
-      ].join('\n')
-    : '';
-  u.bar.hidden = !installing;
-  if (installing && t.install.percent !== null) u.bar.value = t.install.percent;
-  else u.bar.removeAttribute('value');
-  u.status.textContent = installing ? t.install.message : t.install.phase === 'error' && t.install.tool === 'codex-cli' ? `설치하지 못했어요: ${t.install.reason}` : t.install.phase === 'done' ? t.install.message : '';
-  u.installBtn.hidden = installing;
-  u.installBtn.textContent = codex?.installed ? '새로 설치 (지우고 다시 설치)' : '설치하기';
-  u.cancelBtn.hidden = !installing;
-  u.removeBtn.hidden = installing || !codex?.installed;
-  u.removeAllBtn.hidden = installing || !(info?.node?.installed || codex?.installed);
-  u.note.textContent = '공식 사이트(nodejs.org)에서 받은 Node.js로 앱 전용 폴더에 설치해요. 관리자 권한이 필요 없고, 지워도 로그인 정보는 남아요. 앱 전용 설치본은 터미널의 codex 명령과는 별개예요.';
+  const mb = (/** @type {number} */ n) => `${n.toLocaleString('en-US')}MB`;
+  const line = (/** @type {string} */ name, /** @type {any} */ x) => (x.installed ? `${name}: ${x.version || '실행하지 못했어요'} · ${mb(x.sizeMb)}` : `${name}: 앱 전용으로 설치된 것이 없어요`);
+  codexToolCard.update(
+    info ? [line('Codex', info.codex), `전용 Node.js: ${info.node.installed ? `${info.node.version || '?'} · ${mb(info.node.sizeMb)}` : '없음'}`, `설치 위치: ${info.dir} (합계 ${mb(info.totalMb)})`] : [],
+    !!(info?.node?.installed || info?.codex?.installed),
+  );
+  // 로그아웃은 로그인된 연결이 있을 때 보여 준다 (앱 전용이 아니라 따로 설치한 agy일 수도 있다)
+  const signedIn = state.settings.connections.some((/** @type {any} */ c) => c.kind === 'antigravity-cli' && state.statuses[c.id]?.available);
+  agyToolCard.update(info ? [line('Antigravity', info.agy)] : [], signedIn);
 
   // 진단할 연결 목록
   const sel = /** @type {HTMLSelectElement} */ ($('#toolsDiagConn'));
-  const cliConns = state.settings.connections.filter((/** @type {any} */ c) => ['codex-cli', 'claude-code', 'gemini-cli'].includes(c.kind));
+  const cliConns = state.settings.connections.filter((/** @type {any} */ c) => ['codex-cli', 'claude-code', 'antigravity-cli', 'gemini-cli'].includes(c.kind));
   const sig = cliConns.map((/** @type {any} */ c) => c.id).join('|');
   if (sel.dataset.sig !== sig) {
     sel.dataset.sig = sig;
@@ -331,14 +389,36 @@ $('#toolsDiagBtn').addEventListener('click', () => {
   if (sel.value) void toolsDiag.run(/** @type {HTMLButtonElement} */ ($('#toolsDiagBtn')), sel.value);
 });
 
+/** 연결 카드에서 앱이 설치와 로그인을 도와 주는 종류 */
+const SETUP = /** @type {Record<string, { name: string, items: string[], login: string }>} */ ({
+  'codex-cli': {
+    name: 'Codex',
+    items: [
+      '공식 사이트(nodejs.org)에서 Node.js를 받아(약 40MB, 공식 해시로 확인) 아래 폴더에 풀어요.',
+      '그 안에서 Codex(npm 패키지 @openai/codex, 약 500MB)를 설치해요.',
+      '로그인은 Codex 데스크톱 앱과 같은 계정 정보를 써서, 이미 로그인했다면 다시 할 필요가 없어요.',
+    ],
+    login: 'Codex에 로그인이 필요해요. 버튼을 누르면 브라우저가 열려요.',
+  },
+  'antigravity-cli': {
+    name: 'Antigravity',
+    items: [
+      'Google의 공식 저장소에서 실행 파일 하나(agy.exe, 약 310MB)를 받아 아래 폴더에 둬요. 공식 해시와 Google 서명을 확인해요.',
+      '로그인 정보는 Antigravity가 Windows에 직접 저장하고, AIPet은 보지 않아요.',
+    ],
+    login: 'Antigravity에 로그인이 필요해요. 버튼을 누르면 브라우저가 열려요. 개인 Google 계정으로 로그인해 주세요(회사·학교 계정은 무료로 쓸 수 없어요).',
+  },
+});
+
 /**
- * Codex 카드의 "설치하기 / 로그인하기" 상자. 상태에 따라 필요한 것만 보여 준다.
- *  - codex를 못 찾았다/실행하지 못했다 → 앱 전용으로 설치하기 (무엇을 어디에 설치하는지 펼쳐 볼 수 있다)
+ * 연결 카드의 "설치하기 / 로그인하기" 상자. 상태에 따라 필요한 것만 보여 준다.
+ *  - 프로그램을 못 찾았다/실행하지 못했다 → 앱 전용으로 설치하기 (무엇을 어디에 설치하는지 펼쳐 볼 수 있다)
  *  - 설치 중 → 진행 상황과 취소
  *  - 로그인이 필요하다 → 로그인하기 (공식 CLI가 브라우저를 연다. 앱은 토큰을 보지 않는다)
- * @param {string} id 연결 id
+ * @param {string} id 연결 id @param {string} tool 연결 종류
  */
-function buildSetupBox(id) {
+function buildSetupBox(id, tool) {
+  const spec = SETUP[tool];
   const root = el('div', 'setup-box');
   root.hidden = true;
   const title = el('p', 'setup-title');
@@ -347,11 +427,9 @@ function buildSetupBox(id) {
   const list = el('ul');
   const where = el('li');
   list.append(
-    el('li', '', '공식 사이트(nodejs.org)에서 Node.js를 받아(약 40MB, 공식 해시로 확인) 아래 폴더에 풀어요.'),
-    el('li', '', '그 안에서 Codex(npm 패키지 @openai/codex, 약 500MB)를 설치해요.'),
+    ...spec.items.map((x) => el('li', '', x)),
     where,
-    el('li', '', '관리자 권한이 필요 없고 이 PC의 설정(PATH 등)은 바꾸지 않아요. 지우려면 위 폴더를 삭제하면 돼요.'),
-    el('li', '', '로그인은 Codex 데스크톱 앱과 같은 계정 정보를 써서, 이미 로그인했다면 다시 할 필요가 없어요.'),
+    el('li', '', '관리자 권한이 필요 없고 이 PC의 설정(PATH 등)은 바꾸지 않아요. 지우려면 "도구 설치" 탭에서 삭제하면 돼요.'),
   );
   details.append(list);
   const bar = /** @type {HTMLProgressElement} */ (el('progress'));
@@ -361,7 +439,7 @@ function buildSetupBox(id) {
   const installBtn = el('button', 'primary', '앱 전용으로 설치하기');
   installBtn.type = 'button';
   installBtn.addEventListener('click', async () => {
-    const r = await api.toolsInstall('codex-cli');
+    const r = await api.toolsInstall(tool);
     if (r) apply(r.state);
     if (r && !r.started) flashSaved('지금은 다른 작업을 하는 중이에요');
   });
@@ -388,14 +466,14 @@ function buildSetupBox(id) {
   function update(c) {
     const st = state.statuses[c.id];
     const t = state.tools ?? { install: { phase: 'idle' }, login: { phase: 'idle' } };
-    const installing = t.install.phase === 'running';
+    const installing = t.install.phase === 'running' && t.install.tool === tool;
     const loggingIn = t.login.phase === 'running' && t.login.connId === id;
     const unavailable = c.enabled && !!st?.checked && !st.available;
     const missing = unavailable && (st.problem === 'not-found' || st.problem === 'launch-failed' || st.problem === 'bad-path');
     // 실행 파일 경로를 직접 적어 둔 채로 막혔거나 없다면, 설치할 때 그 경로를 비워 새로 설치한 것을 쓰게 한다
     const clearsPath = missing && !!c.options?.path && st.problem !== 'not-found';
     const needLogin = unavailable && st.problem === 'not-logged-in';
-    const installFailed = t.install.phase === 'error' && t.install.tool === 'codex-cli';
+    const installFailed = t.install.phase === 'error' && t.install.tool === tool;
     const loginFailed = t.login.phase === 'error' && t.login.connId === id;
     const show = installing || loggingIn || missing || needLogin || installFailed || loginFailed;
     root.hidden = !show;
@@ -411,12 +489,12 @@ function buildSetupBox(id) {
           : loginFailed
             ? '로그인하지 못했어요.'
             : needLogin
-              ? 'Codex에 로그인이 필요해요. 버튼을 누르면 브라우저가 열려요.'
+              ? spec.login
               : st.problem === 'launch-failed'
-                ? 'Codex를 실행하지 못했어요. Windows가 막은 것 같아요. 앱 전용 폴더에 새로 설치해 볼까요?'
+                ? `${spec.name}를 실행하지 못했어요. Windows가 막은 것 같아요. 앱 전용 폴더에 새로 설치해 볼까요?`
                 : st.problem === 'bad-path'
-                  ? '지정한 경로에서 Codex를 찾지 못했어요. 경로를 비우고 앱이 대신 설치해 드릴까요?'
-                  : 'Codex를 찾지 못했어요. 앱이 대신 설치해 드릴까요?';
+                  ? `지정한 경로에서 ${spec.name}를 찾지 못했어요. 경로를 비우고 앱이 대신 설치해 드릴까요?`
+                  : `${spec.name}를 찾지 못했어요. 앱이 대신 설치해 드릴까요?`;
     bar.hidden = !installing;
     if (installing && t.install.percent !== null) bar.value = t.install.percent;
     else bar.removeAttribute('value'); // 진행률을 모를 때는 계속 움직이는 막대
@@ -456,8 +534,8 @@ function buildCard(conn) {
   const modelLine = el('p', 'model-line');
   const reason = el('p', 'reason');
   root.append(info, modelLine, reason);
-  // Codex: 못 찾았을 때 앱이 대신 설치해 주고, 로그인도 도와 주는 상자
-  const setup = conn.kind === 'codex-cli' ? buildSetupBox(id) : null;
+  // 못 찾았을 때 앱이 대신 설치해 주고, 로그인도 도와 주는 상자 (Codex, Antigravity)
+  const setup = conn.kind in SETUP ? buildSetupBox(id, conn.kind) : null;
   if (setup) root.append(setup.root);
 
   // 켜기 + 삭제
@@ -600,7 +678,7 @@ function buildCard(conn) {
     });
     tools.append(login);
   }
-  const diag = conn.kind === 'codex-cli' || conn.kind === 'claude-code' || conn.kind === 'gemini-cli' ? buildDiagView(id) : null;
+  const diag = ['codex-cli', 'claude-code', 'antigravity-cli', 'gemini-cli'].includes(conn.kind) ? buildDiagView(id) : null;
   if (diag) {
     const diagBtn = el('button', '', '원인 진단');
     diagBtn.type = 'button';
@@ -1202,6 +1280,7 @@ function renderLogs() {
 const PERM_PANEL = /** @type {Record<string, string>} */ ({
   'claude-code': 'claude-code',
   'codex-cli': 'codex-cli',
+  'antigravity-cli': 'antigravity-cli',
   'gemini-cli': 'gemini-cli',
   'anthropic-api': 'chat-only',
   'openai-compat': 'chat-only',

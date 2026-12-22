@@ -1,17 +1,27 @@
 // @ts-check
 // 설정 창과 안내 말풍선이 함께 쓰는 "설치하기 / 로그인하기" 진행 상태. 한 번에 한 가지 일만 한다. Electron에 의존하지 않는다.
 //
-// 로그인은 공식 CLI(`codex login`)가 직접 브라우저를 열어 처리한다. 앱은 그 명령을 대신 실행해 주기만 하고, 토큰은 보지도 저장하지도 않는다.
+// 로그인은 공식 CLI(`codex login`, `agy login`)가 직접 브라우저를 열어 처리한다. 앱은 그 명령을 대신 실행해 주기만 하고, 토큰은 보지도 저장하지도 않는다.
 // (명령의 출력에서 로그인 주소 한 줄만 골라 보여 준다.)
-import { cleanEnv, killTree, launchFailureMessage, spawnCli } from '../agent/cli.js';
+import { cleanEnv, killTree, launchFailureMessage, run, spawnCli } from '../agent/cli.js';
+import { createAgyInstaller } from './agyInstaller.js';
 import { createInstaller } from './installer.js';
 import { getToolInfo, removeTools } from './toolManage.js';
+
+/** 앱이 대신 설치하고 로그인시켜 줄 수 있는 도구. cmd: 오류 안내에 쓰는 명령 이름 */
+const TOOLS = /** @type {Record<string, { label: string, cmd: string }>} */ ({
+  'codex-cli': { label: 'Codex', cmd: 'codex' },
+  'antigravity-cli': { label: 'Antigravity', cmd: 'agy' },
+});
+
+/** 이 종류의 연결을 앱이 설치/로그인해 줄 수 있는가 @param {string} kind */
+export const isSetupTool = (kind) => kind in TOOLS;
 
 /** 브라우저로 열어도 되는 로그인 주소인가 (공식 로그인 페이지만) @param {string} url */
 export function isLoginUrl(url) {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)(openai\.com|chatgpt\.com)$/i.test(u.hostname);
+    return u.protocol === 'https:' && (/(^|\.)(openai\.com|chatgpt\.com)$/i.test(u.hostname) || u.hostname === 'accounts.google.com');
   } catch {
     return false;
   }
@@ -87,14 +97,20 @@ export function runLogin({ bin, signal, onUrl = () => {}, timeoutMs = 10 * 60_00
  *   refresh: (connectionId?: string) => Promise<unknown>,
  *   findBin: (connectionId: string) => string | null,
  *   installer?: ReturnType<typeof createInstaller>,
+ *   agyInstaller?: ReturnType<typeof createAgyInstaller>,
+ *   kindOf?: (connectionId: string) => string,
+ *   stopAgents?: (tool: string) => void,
+ *   runFn?: typeof run,
  *   login?: typeof runLogin,
  *   openExternal?: (url: string) => void,
- *   beforeRefresh?: () => void | Promise<void>,
+ *   beforeRefresh?: (tool: string) => void | Promise<void>,
  *   onFinish?: (r: SetupResult) => void,
  * }} opts
+ *   kindOf: 연결의 종류 (기본: Codex)
+ *   stopAgents: 이 도구를 쓰는 프로세스를 끝낸다 (실행 중인 파일은 바꾸거나 지울 수 없다)
  *   beforeRefresh: 설치가 끝난 뒤 연결을 다시 확인하기 전에 할 일 (예: 막힌 경로를 비워서 새로 설치한 것이 쓰이게 한다)
  */
-export function createToolSetup({ root, refresh, findBin, installer = createInstaller({ root }), login = runLogin, openExternal = () => {}, beforeRefresh = () => {}, onFinish = () => {} }) {
+export function createToolSetup({ root, refresh, findBin, installer = createInstaller({ root }), agyInstaller = createAgyInstaller({ root }), kindOf = () => 'codex-cli', stopAgents = () => {}, runFn = run, login = runLogin, openExternal = () => {}, beforeRefresh = () => {}, onFinish = () => {} }) {
   /** @type {SetupState} */
   let st = {
     install: { tool: null, phase: 'idle', step: '', message: '', percent: null, reason: '' },
@@ -130,22 +146,22 @@ export function createToolSetup({ root, refresh, findBin, installer = createInst
 
     /** 설치를 시작한다. 이미 무언가 하는 중이면 false @param {string} tool @param {{ clean?: boolean }} [opts] clean: 이전 설치를 지우고 새로 설치 */
     startInstall(tool, { clean = false } = {}) {
-      if (tool !== 'codex-cli' || st.install.phase === 'running' || st.login.phase === 'running') return false;
+      if (!isSetupTool(tool) || st.install.phase === 'running' || st.login.phase === 'running') return false;
       const ac = (installAbort = new AbortController());
       setInstall({ tool, phase: 'running', step: 'prepare', message: '준비하는 중…', percent: null, reason: '' });
       void (async () => {
-        const r = await installer.installCodex({
-          signal: ac.signal,
-          clean,
-          onProgress: (p) => {
-            if (installAbort === ac) setInstall({ step: p.step, message: p.message, percent: p.percent });
-          },
-        });
+        const onProgress = (/** @type {{ step: string, message: string, percent: number | null }} */ p) => {
+          if (installAbort === ac) setInstall({ step: p.step, message: p.message, percent: p.percent });
+        };
+        const r =
+          tool === 'antigravity-cli'
+            ? await agyInstaller.installAgy({ signal: ac.signal, onProgress, beforeReplace: () => stopAgents(tool) })
+            : await installer.installCodex({ signal: ac.signal, clean, onProgress });
         if (installAbort === ac) installAbort = null;
         if (r.ok) {
-          await beforeRefresh();
+          await beforeRefresh(tool);
           await refresh(); // 설치 직후 연결을 다시 확인한다
-          const message = `Codex ${r.version}을(를) 설치했어요`;
+          const message = `${TOOLS[tool].label} ${r.version} 설치를 마쳤어요`;
           setInstall({ phase: 'done', step: 'done', message, percent: 100, reason: '' });
           onFinish({ kind: 'install', ok: true, tool, message });
         } else {
@@ -164,13 +180,17 @@ export function createToolSetup({ root, refresh, findBin, installer = createInst
     info: () => getToolInfo(root),
 
     /**
-     * 앱 전용 설치본을 지운다 ('codex' = Codex만, 'all' = 전용 Node.js까지). 다른 작업을 하는 중이면 지우지 않는다.
+     * 앱 전용 설치본을 지운다 ('codex' = Codex만, 'all' = 전용 Node.js까지, 'agy' = Antigravity만). 다른 작업을 하는 중이면 지우지 않는다.
      * 지운 뒤 연결을 다시 확인한다.
-     * @param {'codex' | 'all'} scope
+     * @param {'codex' | 'all' | 'agy'} scope
      */
     async remove(scope) {
       if (st.install.phase === 'running' || st.login.phase === 'running') return { ok: false, reason: '설치나 로그인을 하는 중이에요. 끝난 뒤에 다시 시도해 주세요' };
-      const r = removeTools(root, scope === 'all' ? 'all' : 'codex');
+      if (scope === 'agy') {
+        stopAgents('antigravity-cli');
+        await new Promise((r) => setTimeout(r, 500)); // 끝나는 데 잠깐 걸린다
+      }
+      const r = removeTools(root, scope);
       if (r.ok) {
         st = { ...st, install: { tool: null, phase: 'idle', step: '', message: '', percent: null, reason: '' } };
         emit();
@@ -183,7 +203,8 @@ export function createToolSetup({ root, refresh, findBin, installer = createInst
     startLogin(connId) {
       if (st.install.phase === 'running' || st.login.phase === 'running') return { ok: false, reason: '다른 작업을 하는 중이에요' };
       const bin = findBin(connId);
-      if (!bin) return { ok: false, reason: 'codex를 찾지 못했어요. 먼저 설치해 주세요' };
+      const tool = TOOLS[kindOf(connId)];
+      if (!bin || !tool) return { ok: false, reason: `${tool?.label ?? '프로그램'}을(를) 찾지 못했어요. 먼저 설치해 주세요` };
       const ac = (loginAbort = new AbortController());
       setLogin({ connId, phase: 'running', url: '', message: '브라우저에서 로그인을 마쳐 주세요. 끝나면 자동으로 확인해요' });
       void (async () => {
@@ -206,12 +227,24 @@ export function createToolSetup({ root, refresh, findBin, installer = createInst
           setLogin({ phase: 'done', url: '', message: '로그인했어요' });
           onFinish({ kind: 'login', ok: true, connId, message: '로그인했어요' });
         } else {
-          const message = r.error ? launchFailureMessage('codex', r.error, { bin }) : `로그인이 끝나지 않았어요 (코드 ${r.code}). 다시 시도해 주세요`;
+          const message = r.error ? launchFailureMessage(tool.cmd, r.error, { bin }) : `로그인이 끝나지 않았어요 (코드 ${r.code}). 다시 시도해 주세요`;
           setLogin({ phase: 'error', url: '', message });
           onFinish({ kind: 'login', ok: false, connId, message });
         }
       })();
       return { ok: true };
+    },
+
+    /**
+     * Antigravity에서 로그아웃한다. 로그인 정보는 Windows 자격 증명 관리자에 있어서 프로그램을 지워도 남기 때문에 따로 둔다.
+     * @param {string} bin
+     */
+    async logoutAgy(bin) {
+      if (st.install.phase === 'running' || st.login.phase === 'running') return { ok: false, reason: '다른 작업을 하는 중이에요' };
+      stopAgents('antigravity-cli');
+      const r = await runFn(bin, ['logout'], 20000);
+      await refresh();
+      return r.code === 0 ? { ok: true, reason: '' } : { ok: false, reason: `로그아웃하지 못했어요: ${(r.stderr || r.stdout).trim().slice(0, 200)}` };
     },
 
     cancelLogin() {

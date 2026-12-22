@@ -6,6 +6,7 @@
 //   Codex           `codex debug models` (CLI가 가진 모델 목록. 목록에 보이도록 정해진 것만)
 //   OpenAI 호환     서버의 GET /models (Ollama라면 설치된 모델들)
 //   Anthropic API   Models API (키가 있어야 한다. 토큰을 쓰지 않는다)
+//   Antigravity     `agy models` (로그인한 계정이 쓸 수 있는 모델)
 //   Gemini CLI      모델을 물어볼 방법이 없어서 널리 쓰는 모델 이름을 적어 둔다 (직접 입력도 된다)
 
 /** @typedef {{ value: string, label: string }} ModelOption */
@@ -22,6 +23,15 @@ export function parseCodexCatalog(jsonText) {
   } catch {
     return [];
   }
+}
+
+/** `agy models` 출력(이름<탭>표시 이름)에서 모델들 @param {string} text @returns {ModelOption[]} */
+export function parseAgyModels(text) {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim().match(/^([a-z0-9][\w.-]*)\t+(.+)$/))
+    .filter((m) => m !== null)
+    .map((m) => ({ value: m[1], label: m[2].trim() }));
 }
 
 /** OpenAI 호환 서버의 /models 응답에서 모델 이름들 @param {any} json @returns {ModelOption[]} */

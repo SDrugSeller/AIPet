@@ -2,12 +2,14 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { KIND_IDS, MAX_CONNECTIONS, keySecretName, newConnection } from '../shared/connections.js';
+import { findAgyBinary } from './agent/antigravityAdapter.js';
 import { findClaudeBinary } from './agent/claudeCodeAdapter.js';
 import { findCodexBinary, STORE_CODEX_EXE } from './agent/codexCliAdapter.js';
 import { findGeminiBinary } from './agent/geminiCliAdapter.js';
 import { DEFAULT_OPENAI_BASE_URL } from './config.js';
 import { inspectSkin, listSkins, userSkinsDir } from './skin.js';
-import { claudeCandidates, codexCandidates, diagnose, geminiCandidates } from './tools/diagnose.js';
+import { antigravityCandidates, claudeCandidates, codexCandidates, diagnose, geminiCandidates } from './tools/diagnose.js';
+import { isSetupTool } from './tools/toolSetup.js';
 import { releaseUrl } from './updater.js';
 
 /**
@@ -121,7 +123,7 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
     return { ok: true, command: `$env:CLAUDE_CONFIG_DIR=${q(cfg.configDir)}; & ${q(bin)}` };
   });
 
-  // --- 설치하기 / 로그인하기 (Codex) ---
+  // --- 설치하기 / 로그인하기 (Codex, Antigravity) ---
 
   ipcMain.handle('settings:tools-install', (e, tool) => {
     if (!fromSettings(e) || typeof tool !== 'string') return null;
@@ -137,8 +139,17 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
   ipcMain.handle('settings:tools-login', (e, id) => {
     if (!fromSettings(e) || typeof id !== 'string') return null;
     const c = store.get().connections.find((x) => x.id === id);
-    if (!c || c.kind !== 'codex-cli') return null;
+    if (!c || !isSetupTool(c.kind)) return null;
     return { ...tools.startLogin(id), state: state() };
+  });
+
+  /** Antigravity 로그아웃: 로그인 정보가 Windows에 저장돼 있어 프로그램을 지워도 남는다 */
+  ipcMain.handle('settings:tools-logout', async (e) => {
+    if (!fromSettings(e)) return null;
+    const c = store.get().connections.find((x) => x.kind === 'antigravity-cli');
+    const bin = findAgyBinary(c ? config.antigravity(c.id).path : '');
+    const result = bin ? await tools.logoutAgy(bin) : { ok: false, reason: 'Antigravity를 찾지 못했어요. 먼저 설치해 주세요' };
+    return { result, state: state() };
   });
 
   ipcMain.handle('settings:tools-cancel-login', (e) => {
@@ -175,6 +186,23 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
           netTargets: [
             { name: 'Node.js 내려받기(nodejs.org)', url: 'https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt' },
             { name: 'npm 레지스트리', url: 'https://registry.npmjs.org/@openai/codex/latest' },
+          ],
+          installable: true,
+          hasCustomPath: !!cfg.path,
+          workDir: cfg.workDir,
+        });
+      }
+      if (c.kind === 'antigravity-cli') {
+        const cfg = config.antigravity(id);
+        return await diagnose({
+          ...base,
+          tool: 'Antigravity',
+          candidates: antigravityCandidates({ configPath: cfg.path, toolsRoot }),
+          currentBin: findAgyBinary(cfg.path),
+          loginArgs: ['login', '--status'],
+          netTargets: [
+            { name: 'Antigravity 내려받기(storage.googleapis.com)', url: 'https://storage.googleapis.com' },
+            { name: 'Google 로그인(accounts.google.com)', url: 'https://accounts.google.com' },
           ],
           installable: true,
           hasCustomPath: !!cfg.path,
@@ -223,14 +251,14 @@ export function createSettingsWindow({ store, config, personas, manager, tools, 
     return tools.info();
   });
 
-  /** "새로 설치": 이전에 앱이 설치한 Codex를 지우고 다시 설치한다 */
+  /** "새로 설치": 앱이 설치한 것을 새것으로 바꾼다 */
   ipcMain.handle('settings:tools-reinstall', (e, tool) => {
     if (!fromSettings(e) || typeof tool !== 'string') return null;
     return { started: tools.startInstall(tool, { clean: true }), state: state() };
   });
 
   ipcMain.handle('settings:tools-remove', async (e, scope) => {
-    if (!fromSettings(e) || (scope !== 'codex' && scope !== 'all')) return null;
+    if (!fromSettings(e) || (scope !== 'codex' && scope !== 'all' && scope !== 'agy')) return null;
     const r = await tools.remove(scope);
     return { result: r, state: state() };
   });

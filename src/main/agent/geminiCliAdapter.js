@@ -43,7 +43,7 @@ export function friendlyGeminiError(raw) {
   raw = raw.replace(/Warning:\s*256-color support not detected\.[^.]*\./gi, '').trim();
   // 2026-06-18부터 개인 Google 계정으로는 Gemini CLI를 쓸 수 없다 (Antigravity CLI로 대체). 로그인과는 다른 문제라 따로 안내한다.
   if (/IneligibleTierError|no longer supported for Gemini Code Assist|migrate to/i.test(raw)) {
-    return 'Google이 개인 Google 계정의 Gemini CLI 이용을 종료했어요 (2026-06-18부터 Antigravity CLI로 대체). GEMINI_API_KEY로 인증하거나, 이 연결을 끄고 다른 연결을 써 주세요.';
+    return 'Google이 개인 Google 계정의 Gemini CLI 이용을 종료했어요 (2026-06-18). 같은 계정으로 쓰려면 설정 → 연결에서 "Antigravity" 연결을 추가해 주세요. Gemini CLI는 유료 Gemini API 키(GEMINI_API_KEY)나 기업 라이선스로만 쓸 수 있어요.';
   }
   if (/API key not valid|API_KEY_INVALID/i.test(raw)) return 'Gemini API 키가 올바르지 않아요.';
   if (/Please set an Auth method|authentication|not logged in/i.test(raw)) return 'Gemini에 로그인되어 있지 않아요. 터미널에서 gemini를 실행해 로그인하거나 GEMINI_API_KEY를 설정해 주세요.';
@@ -121,7 +121,7 @@ export function createGeminiCliAdapter({ getConfig }) {
           ok: false,
           reason: cfg.path
             ? '지정한 경로에서 gemini를 찾을 수 없어요. 설정에서 경로를 확인해 주세요.'
-            : 'gemini CLI를 찾을 수 없어요. 설치(npm i -g @google/gemini-cli) 후 터미널에서 gemini로 로그인해 주세요.',
+            : 'gemini CLI를 찾을 수 없어요. 개인 Google 계정이라면 Gemini CLI 대신 "Antigravity" 연결을 추가해 주세요. 유료 API 키나 기업 라이선스가 있다면 npm i -g @google/gemini-cli 로 설치해 주세요.',
         };
       }
       const v = await run(bin, ['--version'], 30000);
@@ -129,7 +129,7 @@ export function createGeminiCliAdapter({ getConfig }) {
       // gemini에는 로그인 상태를 알려 주는 명령이 없다. 흔적이 없어도 다른 방식으로 설정했을 수 있어 막지는 않는다.
       const auth = authHint();
       const authLine = auth
-        ? `인증: ${auth}${auth === '로그인된 Google 계정' ? ' (개인 계정은 2026-06-18부터 Gemini CLI를 쓸 수 없어요 — 안 되면 GEMINI_API_KEY를 쓰세요)' : ''}`
+        ? `인증: ${auth}${auth === '로그인된 Google 계정' ? ' (개인 계정은 2026-06-18부터 Gemini CLI를 쓸 수 없어요 — 대신 "Antigravity" 연결을 추가해 주세요)' : ''}`
         : '로그인 상태를 확인하지 못했어요 (안 되면 터미널에서 gemini로 로그인하거나 GEMINI_API_KEY를 설정해 주세요)';
       const model = actualModel() ?? geminiModel({ optionModel: cfg.model });
       return { ok: true, model, info: `gemini ${v.stdout.trim()} · ${bin}\n${authLine}\n모델: ${describeModel(model, { unknownHint: 'Gemini CLI가 자동으로 골라요 (대화를 시작하면 실제 모델이 표시돼요)' })}\n읽기 전용(plan 모드)으로 실행돼요` };

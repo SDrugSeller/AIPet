@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findAgyBinary } from './agent/antigravityAdapter.js';
 import { findCodexBinary } from './agent/codexCliAdapter.js';
 import { createAttachmentStore } from './attachments.js';
 import { createConfig } from './config.js';
@@ -95,18 +96,20 @@ if (!app.requestSingleInstanceLock()) {
     /** @type {ReturnType<typeof createSettingsWindow>} */
     let settings;
 
-    // 앱이 대신 설치하는 도구(전용 Node.js, Codex)는 이 폴더 아래에만 둔다. 지우면 깨끗이 사라진다.
+    // 앱이 대신 설치하는 도구(전용 Node.js, Codex, Antigravity)는 이 폴더 아래에만 둔다. 지우면 깨끗이 사라진다.
     const toolsRoot = path.join(userData, 'tools');
     configureToolsDir(toolsRoot);
     const tools = createToolSetup({
       root: toolsRoot,
       refresh: (id) => (id ? manager.refresh(id) : manager.refreshAll()),
-      findBin: (id) => findCodexBinary(config.codex(id).path),
+      kindOf: (id) => config.connection(id).kind,
+      findBin: (id) => (config.connection(id).kind === 'antigravity-cli' ? findAgyBinary(config.antigravity(id).path) : findCodexBinary(config.codex(id).path)),
+      stopAgents: (tool) => manager.stopAgents(tool),
       openExternal: (url) => void shell.openExternal(url),
       // 실행이 막혔거나 없는 파일을 가리키는 "실행 파일 경로"가 적혀 있으면, 새로 설치한 것이 쓰이도록 그 경로를 비운다
-      beforeRefresh: () => {
+      beforeRefresh: (tool) => {
         const st = manager.statuses();
-        const stale = store.get().connections.filter((c) => c.kind === 'codex-cli' && c.options.path && ['launch-failed', 'bad-path'].includes(st[c.id]?.problem ?? ''));
+        const stale = store.get().connections.filter((c) => c.kind === tool && c.options.path && ['launch-failed', 'bad-path'].includes(st[c.id]?.problem ?? ''));
         if (stale.length) store.update({ connections: store.get().connections.map((c) => (stale.some((s) => s.id === c.id) ? { ...c, options: { ...c.options, path: '' } } : c)) });
       },
       onFinish: (r) => manager.notifySetupResult(r),

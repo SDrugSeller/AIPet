@@ -11,6 +11,7 @@ import { createSocial } from './social.js';
 import { sleepSpotX } from './sleepSpot.js';
 import { needsSetupHint, SETUP_HINT_TEXT } from './setupHint.js';
 import { createNotifier } from './spontaneous.js';
+import { isSetupTool } from './tools/toolSetup.js';
 import { pickSpeaker } from './speaker.js';
 import { createWindowWatcher } from './windowWatcher.js';
 
@@ -329,12 +330,14 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     showNotice(id, { text: SETUP_HINT_TEXT, kind: 'setup' });
   }
 
-  // --- 설치 제안: Codex 연결이 있는데 codex를 못 찾으면 그 펫이 "설치할까요?"라고 한 번 묻는다 (설정의 연결 카드에는 버튼이 늘 있다) ---
+  // --- 설치 제안: Codex나 Antigravity 연결이 있는데 프로그램을 못 찾으면 그 펫이 "설치할까요?"라고 한 번 묻는다 (설정의 연결 카드에는 버튼이 늘 있다) ---
 
+  const INSTALL_OFFER_NAME = /** @type {Record<string, string>} */ ({ 'codex-cli': 'Codex', 'antigravity-cli': 'Antigravity' });
+  /** @type {Record<'not-found' | 'launch-failed' | 'bad-path', (name: string) => string>} */
   const INSTALL_OFFER_TEXT = {
-    'not-found': 'Codex를 찾지 못했어요. 제가 대신 설치해 드릴까요? (공식 사이트에서 받아 AIPet 전용 폴더에만 설치하고, 이 PC의 다른 곳은 건드리지 않아요)',
-    'launch-failed': 'Codex를 실행하지 못했어요. 앱 전용 폴더에 새로 설치해 볼까요? (공식 사이트에서 받고, 이 PC의 다른 곳은 건드리지 않아요)',
-    'bad-path': '지정한 경로에서 Codex를 찾지 못했어요. 경로를 비우고 앱 전용 폴더에 새로 설치해 볼까요? (공식 사이트에서 받고, 이 PC의 다른 곳은 건드리지 않아요)',
+    'not-found': (name) => `${name}를 찾지 못했어요. 제가 대신 설치해 드릴까요? (공식 사이트에서 받아 AIPet 전용 폴더에만 설치하고, 이 PC의 다른 곳은 건드리지 않아요)`,
+    'launch-failed': (name) => `${name}를 실행하지 못했어요. 앱 전용 폴더에 새로 설치해 볼까요? (공식 사이트에서 받고, 이 PC의 다른 곳은 건드리지 않아요)`,
+    'bad-path': (name) => `지정한 경로에서 ${name}를 찾지 못했어요. 경로를 비우고 앱 전용 폴더에 새로 설치해 볼까요? (공식 사이트에서 받고, 이 PC의 다른 곳은 건드리지 않아요)`,
   };
 
   /** 설치 제안 말풍선이 떠 있는 펫 id */
@@ -345,7 +348,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     const tools = getToolSetup();
     if (!tools || tools.busy()) return;
     if (installOfferPetId) {
-      // 그 사이 Codex가 연결됐으면 제안을 거둔다
+      // 그 사이 연결됐으면 제안을 거둔다
       const b = pets.get(installOfferPetId)?.host.backends()[0];
       if (!b || b.available || b.problem === '') {
         const id = installOfferPetId;
@@ -357,14 +360,14 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     if (store.get().general.installOffered) return;
     if (!visible || suspended || quiet.fullscreen || store.get().general.doNotDisturb) return;
     for (const [id, pet] of pets) {
-      if (pet.conn.kind !== 'codex-cli') continue;
+      if (!isSetupTool(pet.conn.kind)) continue;
       const b = pet.host.backends()[0];
       const problem = /** @type {'not-found' | 'launch-failed' | 'bad-path' | ''} */ (b?.problem === 'not-found' || b?.problem === 'launch-failed' || b?.problem === 'bad-path' ? b.problem : '');
       if (!b?.checked || b.available || !problem) continue;
       installOfferPetId = id;
       setupHintShown = true; // 같은 말풍선 자리를 쓰는 일반 설정 안내는 이번 실행에서는 건너뛴다
       store.update({ general: { installOffered: true } }); // 처음 한 번만 묻는다
-      showNotice(id, { text: INSTALL_OFFER_TEXT[problem], kind: 'install' });
+      showNotice(id, { text: INSTALL_OFFER_TEXT[problem](INSTALL_OFFER_NAME[pet.conn.kind]), kind: 'install' });
       return;
     }
   }
@@ -736,10 +739,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     if (action === 'open') pet.host.setOpen(true); // "대화하기"
     if (action === 'settings') openSettings('ai'); // "설정 열기" (설정 안내 말풍선)
     if (action === 'update') openSettings('general'); // "설정 열기" (새 버전 알림 말풍선): 업데이트 구역이 있는 탭
-    if (action === 'install' && pet.conn.kind === 'codex-cli') {
+    if (action === 'install' && isSetupTool(pet.conn.kind)) {
       // "설치하기" (설치 제안 말풍선): 설치를 시작하고 진행 상황이 보이는 설정 창을 연다
       installOfferPetId = null;
-      getToolSetup()?.startInstall('codex-cli');
+      getToolSetup()?.startInstall(pet.conn.kind);
       openSettings('ai');
     }
   });
@@ -961,6 +964,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     'claude-code': '계정에 맞춰 Claude Code가 정해요 (대화를 시작하면 실제 모델이 표시돼요)',
     'gemini-cli': 'Gemini CLI가 자동으로 골라요 (대화를 시작하면 실제 모델이 표시돼요)',
     'codex-cli': '실행할 때 Codex가 정해요 (확인할 수 없어요)',
+    'antigravity-cli': '한도를 아끼는 모델을 AIPet이 골라요',
   });
 
   /** 연결 id → 점검 결과 (설정 창에 보여 준다). 펫이 없는(꺼진) 연결은 포함되지 않는다. */
@@ -1061,6 +1065,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     listPets: () => [...pets.values()].map((p) => ({ id: p.id, name: p.conn.name, kind: p.conn.kind, persona: p.conn.persona })),
     statuses,
     /** 연결 하나의 "모델" 칸에 보여 줄 고를 수 있는 모델 목록 (그 연결의 펫이 없으면 빈 목록) @param {string} id */
+    /** 이 종류의 연결이 띄워 둔 프로세스를 끝낸다 (도구를 새로 설치하거나 지우기 전) @param {string} kind */
+    stopAgents(kind) {
+      for (const pet of pets.values()) if (pet.conn.kind === kind) pet.host.release();
+    },
     listModels: (id) => pets.get(id)?.host.listModels() ?? Promise.resolve([]),
     refreshAll,
     /** @param {string} id */
@@ -1103,11 +1111,12 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
      */
     notifySetupResult(r) {
       if (r.cancelled) return;
-      const id = r.connId && pets.has(r.connId) ? r.connId : [...pets.values()].find((p) => p.conn.kind === 'codex-cli')?.id;
+      const id = r.connId && pets.has(r.connId) ? r.connId : [...pets.values()].find((p) => p.conn.kind === (r.tool ?? 'codex-cli'))?.id;
       if (!id) return;
       const b = pets.get(id)?.host.backends()[0];
-      if (r.ok && b?.available) showNotice(id, { text: r.kind === 'install' ? 'Codex를 설치했고 연결됐어요! 말을 걸어 보세요.' : '로그인했어요! 말을 걸어 보세요.', kind: 'done' });
-      else if (r.ok && b?.problem === 'not-logged-in') showNotice(id, { text: 'Codex를 설치했어요. 이제 로그인이 필요해요. 설정에서 "로그인하기"를 눌러 주세요.', kind: 'setup' });
+      const name = INSTALL_OFFER_NAME[pets.get(id)?.conn.kind ?? ''] ?? 'Codex';
+      if (r.ok && b?.available) showNotice(id, { text: r.kind === 'install' ? `${name}를 설치했고 연결됐어요! 말을 걸어 보세요.` : '로그인했어요! 말을 걸어 보세요.', kind: 'done' });
+      else if (r.ok && b?.problem === 'not-logged-in') showNotice(id, { text: `${name}를 설치했어요. 이제 로그인이 필요해요. 설정에서 "로그인하기"를 눌러 주세요.`, kind: 'setup' });
       else if (!r.ok) showNotice(id, { text: r.message.length > 140 ? `${r.message.slice(0, 140)}…` : r.message, kind: 'setup' });
     },
 

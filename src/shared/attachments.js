@@ -49,7 +49,7 @@ export function modeFor(kind) {
     case 'openai-compat':
       return 'openai';
     default:
-      return 'path'; // codex-cli, gemini-cli
+      return 'path'; // codex-cli, antigravity-cli, gemini-cli
   }
 }
 

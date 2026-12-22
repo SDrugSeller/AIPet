@@ -2,10 +2,12 @@
 // 연결(connection)의 종류에 맞는 어댑터를 만든다. 설정은 어댑터가 호출할 때마다 config에서 읽으므로
 // 설정 창에서 바꾸면 바로 반영된다.
 import { createAnthropicApiAdapter } from './anthropicApiAdapter.js';
+import { createAntigravityAdapter } from './antigravityAdapter.js';
 import { createClaudeCodeAdapter } from './claudeCodeAdapter.js';
 import { createCodexCliAdapter } from './codexCliAdapter.js';
 import { createGeminiCliAdapter } from './geminiCliAdapter.js';
 import { createOpenAICompatAdapter } from './openaiCompatAdapter.js';
+import path from 'node:path';
 
 /**
  * @param {import('../../shared/connections.js').Connection} conn
@@ -19,6 +21,8 @@ export function createAdapterFor(conn, { config, metaDir }) {
       return createClaudeCodeAdapter({ getConfig: () => config.claude(id), metaDir: metaDir(id) });
     case 'codex-cli':
       return createCodexCliAdapter({ getConfig: () => config.codex(id) });
+    case 'antigravity-cli':
+      return createAntigravityAdapter({ getConfig: () => config.antigravity(id), homeDir: path.join(metaDir(id), 'agy-home') });
     case 'gemini-cli':
       return createGeminiCliAdapter({ getConfig: () => config.gemini(id) });
     case 'anthropic-api':
