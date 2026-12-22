@@ -2,6 +2,7 @@
 // 에이전트 호스트: 어댑터 목록/선택, 한 번에 한 대화, AgentEvent → UI 중계 + 펫 모션 매핑 (DESIGN.md 5.3),
 // 도구 권한 요청 처리 (정책으로 허용/거부/사용자에게 묻기, DESIGN.md 4.4).
 import { decide, describeRequest } from './permissions.js';
+import { QUOTA_UNKNOWN } from './quota.js';
 
 const MAX_LOG = 20;
 
@@ -50,6 +51,9 @@ export function createAgentHost({
 
   /** @type {Map<string, import('./adapter.js').DetectResult>} */
   const detected = new Map();
+  /** 남은 한도 한 줄 (설정 화면에 보여 준다). 점검보다 느려서 따로 읽는다 @type {Map<string, string>} */
+  const quotas = new Map();
+  let quotaRun = 0;
   /** 지금 쓰는 백엔드 */
   /** @type {string | null} */
   let selected = null;
@@ -86,6 +90,7 @@ export function createAgentHost({
       info: detected.get(a.id)?.info ?? '',
       /** 지금 쓰는 모델: 대화에서 CLI가 알려 준 실제 모델이 있으면 그것, 없으면 점검 때 알아낸 값 */
       model: a.currentModel?.() ?? detected.get(a.id)?.model ?? null,
+      quota: usable(a.id) ? (quotas.get(a.id) ?? '') : '',
       selected: a.id === selected,
     }));
   }
@@ -147,6 +152,18 @@ export function createAgentHost({
     autoSelect();
     onLog(`연결 점검: ${adapters.map((a) => { const d = detected.get(a.id); return `${a.id}=${d?.ok ? 'ok' : `불가(${short(String(d?.reason ?? ''))})`}`; }).join(', ')} / 사용=${selected ?? '없음'}`);
     emitState();
+  }
+
+  /** 쓸 수 있는 연결의 남은 한도를 다시 읽는다. 겹쳐 부르면 마지막 것만 반영한다. */
+  async function refreshQuota() {
+    const mine = ++quotaRun;
+    await Promise.all(
+      adapters.map(async (a) => {
+        if (!a.quota || !usable(a.id)) return;
+        const text = await a.quota().catch(() => QUOTA_UNKNOWN);
+        if (mine === quotaRun) quotas.set(a.id, text);
+      }),
+    );
   }
 
   /** 사용 가능한 백엔드가 없을 때 사용자에게 보여 줄 안내 */
@@ -319,6 +336,7 @@ export function createAgentHost({
 
   return {
     refresh,
+    refreshQuota,
     backends,
     /** 이 연결의 "모델" 칸에 보여 줄, 고를 수 있는 모델 목록 (알아낼 수 없으면 빈 목록) @returns {Promise<import('./modelList.js').ModelOption[]>} */
     async listModels() {

@@ -204,6 +204,7 @@ if (!app.requestSingleInstanceLock()) {
       getMenuTemplate,
       openSettings: (tab) => settings.open(tab),
       getToolSetup: () => tools,
+      isSettingsOpen: () => !!settings?.getWindow(),
     });
 
     settings = createSettingsWindow({

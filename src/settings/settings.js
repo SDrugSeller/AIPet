@@ -533,7 +533,8 @@ function buildCard(conn) {
   const info = el('pre', 'info');
   const modelLine = el('p', 'model-line');
   const reason = el('p', 'reason');
-  root.append(info, modelLine, reason);
+  const quotaLine = el('p', 'model-line');
+  root.append(info, modelLine, quotaLine, reason);
   // 못 찾았을 때 앱이 대신 설치해 주고, 로그인도 도와 주는 상자 (Codex, Antigravity)
   const setup = conn.kind in SETUP ? buildSetupBox(id, conn.kind) : null;
   if (setup) root.append(setup.root);
@@ -721,6 +722,7 @@ function buildCard(conn) {
     // "모델:" 줄은 대화를 하면 바뀔 수 있어서 따로(아래 modelLine) 보여 준다
     info.textContent = c.enabled && st?.available ? st.info.split('\n').filter((/** @type {string} */ l) => !l.startsWith('모델')).join('\n') : '';
     modelLine.textContent = c.enabled && st?.available && st.modelText ? `사용 모델: ${st.modelText}` : '';
+    quotaLine.textContent = c.enabled && st?.available ? st.quota : '';
     reason.textContent = c.enabled && st?.checked && !st.available ? st.reason : '';
 
     // 연결이 되면 고를 수 있는 모델 목록을 한 번 읽어 와서 콤보박스에 채운다 (경로나 주소가 바뀌면 다시)

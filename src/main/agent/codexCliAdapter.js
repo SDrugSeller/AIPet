@@ -16,6 +16,7 @@ import { privateCodexBinary } from '../tools/toolPaths.js';
 import { buildPathNote } from '../../shared/attachments.js';
 import { codexModel, describeModel } from './modelInfo.js';
 import { parseCodexCatalog } from './modelList.js';
+import { describeLimits, readCodexLimits } from './quota.js';
 import { cleanEnv, composePrompt, findOnPath, findStoreAppDirs, isFile, isWin, killTree, launchFailureMessage, MAX_HISTORY_TURNS, readLines, run, spawnCli } from './cli.js';
 
 /** 실행이 막혔을 때 안내할 다른 설치 방법 */
@@ -193,6 +194,14 @@ export function createCodexCliAdapter({ getConfig }) {
       // 모델: 연결 설정 → Codex 설정 파일 → (둘 다 없으면) Codex의 모델 목록에서 기본값으로 추정
       const model = await codexModel({ optionModel: cfg.model, catalog: async () => (await run(bin, ['debug', 'models'], 20000)).stdout });
       return { ok: true, model, info: `${v.stdout.trim()} · ${bin}\n${status}\n모델: ${describeModel(model)}\n${mode}` };
+    },
+
+    async quota() {
+      const bin = findCodexBinary(getConfig().path);
+      if (!bin) return '';
+      const login = await run(bin, ['login', 'status'], 20000);
+      if (!/chatgpt/i.test(login.stdout + login.stderr)) return ''; // API 키로 로그인: 구독 한도가 없다
+      return describeLimits(await readCodexLimits(bin));
     },
 
     send(msg, ctx) {

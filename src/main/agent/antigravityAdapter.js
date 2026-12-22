@@ -20,6 +20,7 @@ import { createAcpClient } from './acpClient.js';
 import { buildSystemPrompt, createQueue } from './adapter.js';
 import { cleanEnv, composePrompt, findOnPath, isFile, isWin, launchFailureMessage, MAX_HISTORY_TURNS, run, spawnCli } from './cli.js';
 import { describeModel } from './modelInfo.js';
+import { describeLimits } from './quota.js';
 import { parseAgyModels } from './modelList.js';
 import { isInside } from './permissions.js';
 
@@ -27,8 +28,6 @@ import { isInside } from './permissions.js';
 export const AGY_DEFAULT_MODEL = 'gemini-helium-low';
 /** 이만큼 대화가 없으면 프로세스를 끈다 (세션은 남아서 다음 질문에 이어진다) */
 const IDLE_CLOSE_MS = 10 * 60_000;
-/** 한도 조회는 몇 초 걸려서, 대화가 없었다면 이 동안은 앞의 값을 쓴다 */
-const QUOTA_TTL_MS = 5 * 60_000;
 
 const AGY_INSTALL = '설정의 "앱 전용으로 설치하기"로 설치하세요';
 
@@ -84,14 +83,6 @@ export function parseAgyUsage(jsonText) {
   }
 }
 
-/** @param {{ percent: number, resetAt: string } | null} q */
-export function describeQuota(q) {
-  if (!q) return '남은 한도: 확인하지 못했어요';
-  const d = new Date(q.resetAt);
-  const when = Number.isNaN(d.getTime()) ? '' : ` (${d.getMonth() + 1}월 ${d.getDate()}일 ${d.getHours()}시에 갱신)`;
-  return `남은 한도: ${q.percent}%${when}`;
-}
-
 /**
  * 도구 승인 요청에 대한 앱의 결정. 아는 읽기 도구만 허용하고 나머지는 모두 거절한다.
  * @param {any} toolCall @param {{ workDir: string, readRoots?: string[], web?: boolean }} cfg
@@ -126,12 +117,11 @@ const DANGEROUS = new Set(['edit', 'delete', 'move', 'execute']);
  *   spawnFn?: typeof spawnCli,
  *   runFn?: typeof run,
  *   idleMs?: number,
- *   now?: () => number,
  * }} opts
  *   homeDir: 앱 전용 agy 설정·대화 폴더. 앱을 켠 뒤 처음 쓸 때 비우고 새로 만든다 (지난 대화를 남기지 않는다)
  * @returns {import('./adapter.js').AgentAdapter}
  */
-export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgyBinary, spawnFn = spawnCli, runFn = run, idleMs = IDLE_CLOSE_MS, now = Date.now }) {
+export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgyBinary, spawnFn = spawnCli, runFn = run, idleMs = IDLE_CLOSE_MS }) {
   const cwd = path.join(homeDir, 'empty');
   /** @type {{ role: 'user' | 'assistant', text: string }[]} */
   let history = [];
@@ -148,8 +138,6 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
   let homeReady = false;
   /** @type {NodeJS.Timeout | null} */
   let idleTimer = null;
-  /** @type {{ value: ReturnType<typeof parseAgyUsage>, at: number } | null} */
-  let quota = null;
   /** 진행 중인 질문 @type {{ onUpdate: (u: any) => void, onPermission: (p: any) => any, onExit: (message: string) => void, abort: () => void } | null} */
   let turn = null;
 
@@ -252,15 +240,6 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
   const systemFor = (cfg) =>
     `${buildSystemPrompt(cfg.persona, 'readonly', { web: cfg.web })}\n\nThe allowed work folder is: ${cfg.workDir}\nUse absolute paths. You have no tool for listing folders; if you need a file name, ask the user. Do not use subagents, shell commands or browser tools.`;
 
-  /** @param {string} bin */
-  async function readQuota(bin) {
-    if (quota && now() - quota.at < QUOTA_TTL_MS) return quota.value;
-    const r = await runFn(bin, ['usage', '--json'], 15000, AGY_ENV);
-    const value = r.code === 0 ? parseAgyUsage(r.stdout) : null;
-    if (value) quota = { value, at: now() };
-    return value;
-  }
-
   const modelInfo = () => {
     const chosen = getConfig().model;
     return chosen ? { name: chosen, source: /** @type {const} */ ('option') } : { name: AGY_DEFAULT_MODEL, source: /** @type {const} */ ('app') };
@@ -274,6 +253,14 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
       const bin = findBin(getConfig().path);
       if (!bin) return [];
       return parseAgyModels((await runFn(bin, ['models'], 20000, AGY_ENV)).stdout);
+    },
+
+    async quota() {
+      const bin = findBin(getConfig().path);
+      if (!bin) return '';
+      const r = await runFn(bin, ['usage', '--json'], 15000, AGY_ENV);
+      const q = r.code === 0 ? parseAgyUsage(r.stdout) : null;
+      return describeLimits(q && [{ label: '', percent: q.percent, resetAt: Date.parse(q.resetAt) }]);
     },
 
     currentModel: () => (sessionModel && sessionModel === (getConfig().model || defaultModel) ? { name: sessionModel, source: /** @type {const} */ ('chat') } : null),
@@ -295,7 +282,7 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
       if (login.code !== 0) return { ok: false, problem: 'not-logged-in', reason: 'Antigravity에 로그인되어 있지 않아요. 개인 Google 계정으로 로그인해 주세요.' };
       const status = (login.stdout + login.stderr).trim().split('\n')[0] ?? '';
       const model = modelInfo();
-      return { ok: true, model, info: `agy ${v.stdout.trim()} · ${bin}\n${status}\n${describeQuota(await readQuota(bin))}\n모델: ${describeModel(model)}\n읽기 전용으로 실행돼요 (파일을 바꾸거나 명령을 실행하지 않아요)` };
+      return { ok: true, model, info: `agy ${v.stdout.trim()} · ${bin}\n${status}\n모델: ${describeModel(model)}\n읽기 전용으로 실행돼요 (파일을 바꾸거나 명령을 실행하지 않아요)` };
     },
 
     send(msg, ctx) {
@@ -319,7 +306,6 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
         ended = true;
         if (killTimer) clearTimeout(killTimer);
         turn = null;
-        quota = null; // 한도가 줄었으니 다음 점검 때 다시 읽는다
         if (ev) queue.push(ev);
         queue.close();
         if (client) {

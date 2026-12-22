@@ -14,6 +14,7 @@ import { buildSystemPrompt, createQueue } from './adapter.js';
 import { prepareAttachments, withAttachmentText } from './attachParts.js';
 import { claudeModel, describeModel } from './modelInfo.js';
 import { CLAUDE_KNOWN_MODELS } from './modelList.js';
+import { readClaudeQuota } from './quota.js';
 import { cleanEnv, findOnPath, isFile, isWin, killTree, launchFailureMessage, readLines, run, spawnCli } from './cli.js';
 
 const exe = isWin ? '.exe' : '';
@@ -237,6 +238,12 @@ export function createClaudeCodeAdapter({ getConfig, metaDir }) {
       }
       const model = actualModel() ?? claudeModel({ optionModel: cfg.model, env: { ...process.env, ...env } });
       return { ok: true, model, info: `${info}\n모델: ${describeModel(model, { unknownHint: '계정에 맞춰 Claude Code가 정해요 (대화를 시작하면 실제 모델이 표시돼요)' })}` };
+    },
+
+    async quota() {
+      const cfg = getConfig();
+      const bin = findClaudeBinary(process.env, cfg.path);
+      return bin ? readClaudeQuota(bin, envFor(cfg)) : '';
     },
 
     currentModel: actualModel,

@@ -271,5 +271,6 @@ AIPet/
    - **읽기 전용은 agy 기본 설정에 기대지 않는다.** 기본 모드는 작업 폴더의 파일을 묻지 않고 고치고, 작업 폴더의 `.agents/hooks.json` 명령을 승인 없이 실행하며, plan 모드는 지시일 뿐이다. 그래서 세 겹으로 막는다: ① 앱 전용 `--gemini-dir`의 설정에서 쓰기·명령·MCP 거부 + strict, ② 앱 전용 PreToolUse 훅이 모든 도구를 앱의 승인으로 보냄(훅은 실패하면 열리므로 ①과 함께 써야 함), ③ 실행 폴더는 앱 전용 빈 폴더. 웹 검색은 ②로만 막힌다. 승인하지 않은 수정·명령이 끝났다는 신호가 오면 프로세스를 끈다.
    - 설치: `agyInstaller.js`가 공식 매니페스트의 파일을 받아 SHA-512와 Google LLC 서명을 확인한다. 로그인은 `agy login`(창 없이, 브라우저), 상태는 `agy login --status`. 자격 증명은 Windows 자격 증명 관리자에 있어 앱 전용 폴더와 무관하게 공유된다.
    - 한계: 폴더 목록 도구가 없음, 자동 업데이트를 끄는 환경변수(`AGY_CLI_DISABLE_AUTO_UPDATE`)는 문서에 없는 값. agy 버전이 바뀌면 읽기 전용이 지켜지는지 다시 확인해야 한다.
+   - **남은 한도**(`quota.js`, 어댑터의 `quota()`): Codex는 `codex app-server`의 `account/rateLimits/read`, Claude Code는 `claude -p /usage`의 `usage_report`(CLI 안에서 처리되어 토큰 0), Antigravity는 `agy usage --json`. 점검(`detect`)을 늦추지 않게 따로 읽고, 설정 창이 열려 있을 때만 묻는다. 옛 Claude Code는 `/usage`를 질문으로 보낼 수 있어 2.1.273 미만에서는 부르지 않는다. 토큰을 읽어 서버에 직접 묻는 방법은 쓰지 않는다(4.3).
 5. 알려진 제약: 펫끼리 겹침 회피 없음, 외부 서버/계정과의 실제 통신은 가짜 서버 기반으로만 검증, 구독 계정의 CLI 호출이 각 제공사 약관에 맞는지 미확인.
 

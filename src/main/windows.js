@@ -34,10 +34,11 @@ import { createWindowWatcher } from './windowWatcher.js';
  *   getMenuTemplate: (petId?: string) => Electron.MenuItemConstructorOptions[],
  *   openSettings: (tab?: string) => void,
  *   getToolSetup?: () => ReturnType<typeof import('./tools/toolSetup.js').createToolSetup> | null,
+ *   isSettingsOpen?: () => boolean,
  *   attachments: ReturnType<typeof import('./attachments.js').createAttachmentStore>,
  * }} opts
  */
-export function createOverlayManager({ preloadPath, rendererPath, debug, isLogging = () => false, log = () => {}, store, config, loadSkin, getMenuTemplate, openSettings, getToolSetup = () => null, attachments }) {
+export function createOverlayManager({ preloadPath, rendererPath, debug, isLogging = () => false, log = () => {}, store, config, loadSkin, getMenuTemplate, openSettings, getToolSetup = () => null, isSettingsOpen = () => false, attachments }) {
   /** @type {Map<number, BrowserWindow>} displayId → 오버레이 창 */
   const windows = new Map();
 
@@ -372,10 +373,18 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     }
   }
 
+  /** 남은 한도를 읽는다. 보여 줄 곳이 설정 창뿐이라 열려 있을 때만 묻는다. @param {Pet} pet */
+  async function refreshQuota(pet) {
+    if (!isSettingsOpen()) return;
+    await pet.host.refreshQuota();
+    emitStatus();
+  }
+
   /** @param {Pet} pet */
   async function refreshPet(pet) {
     await pet.host.refresh();
     emitStatus();
+    void refreshQuota(pet);
     updateInstallOffer();
     updateSetupHint();
   }
@@ -482,7 +491,10 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
       },
       // 대화창을 닫아 둔 사이 응답이 끝났다. 완료 모션(done)이 보이도록 잠깐 뒤에 이 펫이 알린다.
       onTaskFinished: (r) => setTimeout(() => notifier.onTaskDone({ ...r, petId: pet.id }), 1000),
-      onTurnEnd: () => emitStatus(),
+      onTurnEnd: () => {
+        emitStatus();
+        void refreshQuota(pet);
+      },
     });
 
     pets.set(conn.id, pet);
@@ -969,11 +981,11 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
 
   /** 연결 id → 점검 결과 (설정 창에 보여 준다). 펫이 없는(꺼진) 연결은 포함되지 않는다. */
   function statuses() {
-    /** @type {Record<string, { checked: boolean, available: boolean, reason: string, info: string, problem: string, model: { name: string, source: string } | null, modelText: string }>} */
+    /** @type {Record<string, { checked: boolean, available: boolean, reason: string, info: string, problem: string, model: { name: string, source: string } | null, modelText: string, quota: string }>} */
     const out = {};
     for (const [id, pet] of pets) {
       const b = pet.host.backends()[0];
-      out[id] = { checked: !!b?.checked, available: !!b?.available, reason: b?.reason ?? '', info: b?.info ?? '', problem: b?.problem ?? '', model: b?.model ?? null, modelText: b?.model ? describeModel(b.model, { unknownHint: MODEL_UNKNOWN_HINT[pet.conn.kind] }) : '' };
+      out[id] = { checked: !!b?.checked, available: !!b?.available, reason: b?.reason ?? '', info: b?.info ?? '', problem: b?.problem ?? '', model: b?.model ?? null, modelText: b?.model ? describeModel(b.model, { unknownHint: MODEL_UNKNOWN_HINT[pet.conn.kind] }) : '', quota: b?.quota ?? '' };
     }
     return out;
   }
