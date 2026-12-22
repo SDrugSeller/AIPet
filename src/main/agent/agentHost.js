@@ -51,7 +51,7 @@ export function createAgentHost({
 
   /** @type {Map<string, import('./adapter.js').DetectResult>} */
   const detected = new Map();
-  /** 남은 한도 한 줄 (설정 화면에 보여 준다). 점검보다 느려서 따로 읽는다 @type {Map<string, string>} */
+  /** 사용량 한 줄 (설정 화면에 보여 준다). 점검보다 느려서 따로 읽는다 @type {Map<string, string>} */
   const quotas = new Map();
   let quotaRun = 0;
   /** 지금 쓰는 백엔드 */
@@ -154,7 +154,7 @@ export function createAgentHost({
     emitState();
   }
 
-  /** 쓸 수 있는 연결의 남은 한도를 다시 읽는다. 겹쳐 부르면 마지막 것만 반영한다. */
+  /** 쓸 수 있는 연결의 사용량을 다시 읽는다. 겹쳐 부르면 마지막 것만 반영한다. */
   async function refreshQuota() {
     const mine = ++quotaRun;
     await Promise.all(

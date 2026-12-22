@@ -62,22 +62,22 @@ export function friendlyAgyError(raw, code = 0) {
 }
 
 /**
- * `agy usage --json` 출력에서 가장 적게 남은 한도를 읽는다.
+ * `agy usage --json` 출력에서 가장 많이 쓴 한도의 사용 비율을 읽는다 (agy는 남은 비율로 알려 준다).
  * @param {string} jsonText @returns {{ percent: number, resetAt: string } | null}
  */
 export function parseAgyUsage(jsonText) {
   try {
     const groups = JSON.parse(jsonText)?.command?.data?.groups;
     /** @type {{ percent: number, resetAt: string } | null} */
-    let low = null;
+    let top = null;
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const b of Array.isArray(g?.buckets) ? g.buckets : []) {
         if (typeof b?.remaining_fraction !== 'number') continue;
-        const percent = Math.max(0, Math.min(100, Math.floor(b.remaining_fraction * 100)));
-        if (!low || percent < low.percent) low = { percent, resetAt: typeof b.reset_time === 'string' ? b.reset_time : '' };
+        const percent = Math.max(0, Math.min(100, Math.round((1 - b.remaining_fraction) * 100)));
+        if (!top || percent > top.percent) top = { percent, resetAt: typeof b.reset_time === 'string' ? b.reset_time : '' };
       }
     }
-    return low;
+    return top;
   } catch {
     return null;
   }

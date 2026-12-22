@@ -373,7 +373,7 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
     }
   }
 
-  /** 남은 한도를 읽는다. 보여 줄 곳이 설정 창뿐이라 열려 있을 때만 묻는다. @param {Pet} pet */
+  /** 사용량을 읽는다. 보여 줄 곳이 설정 창뿐이라 열려 있을 때만 묻는다. @param {Pet} pet */
   async function refreshQuota(pet) {
     if (!isSettingsOpen()) return;
     await pet.host.refreshQuota();

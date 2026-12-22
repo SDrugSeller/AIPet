@@ -1,15 +1,15 @@
 // @ts-check
-// 구독 계정의 남은 한도를 각 공식 CLI에 물어보고, 설정 화면에 보여 줄 한 줄로 만든다.
+// 구독 계정의 사용량(한도 중 쓴 비율)을 각 공식 CLI에 물어보고, 설정 화면에 보여 줄 한 줄로 만든다.
 // 모델을 부르지 않는 조회라서 한도를 쓰지 않고, 앱은 로그인 토큰을 보지 않는다.
 import { createAcpClient } from './acpClient.js';
 import { cleanEnv, run, spawnCli } from './cli.js';
 
-/** @typedef {{ label: string, percent: number, resetAt: number }} Limit  label: 기간("5시간" 등, 없으면 빈 문자열) / percent: 남은 비율(0~100) / resetAt: 갱신 시각(ms, 모르면 NaN) */
+/** @typedef {{ label: string, percent: number, resetAt: number }} Limit  label: 기간("5시간" 등, 없으면 빈 문자열) / percent: 쓴 비율(0~100) / resetAt: 갱신 시각(ms, 모르면 NaN) */
 
-export const QUOTA_UNKNOWN = '남은 한도: 확인하지 못했어요';
+export const QUOTA_UNKNOWN = '사용량: 확인하지 못했어요';
 
-/** 쓴 비율(0~100)을 남은 비율로 @param {number} used */
-const left = (used) => Math.max(0, Math.min(100, Math.floor(100 - used)));
+/** @param {number} used */
+const clamp = (used) => Math.max(0, Math.min(100, Math.round(used)));
 
 /** @param {number} at @param {number} now */
 function when(at, now) {
@@ -23,7 +23,7 @@ function when(at, now) {
 /** @param {Limit[] | null} limits null이거나 비어 있으면 확인하지 못한 것 @param {number} [now] */
 export function describeLimits(limits, now = Date.now()) {
   if (!limits?.length) return QUOTA_UNKNOWN;
-  return `남은 한도: ${limits.map((l) => `${l.label ? `${l.label} ` : ''}${l.percent}%${when(l.resetAt, now)}`).join(' · ')}`;
+  return `사용량: ${limits.map((l) => `${l.label ? `${l.label} ` : ''}${l.percent}%${when(l.resetAt, now)}`).join(' · ')}`;
 }
 
 // ---- Codex: 공식 app-server의 account/rateLimits/read
@@ -41,7 +41,7 @@ export function parseCodexLimits(result) {
   const r = result?.rateLimits;
   const out = [r?.primary, r?.secondary]
     .filter((w) => typeof w?.usedPercent === 'number')
-    .map((w) => ({ label: windowLabel(w.windowDurationMins), percent: left(w.usedPercent), resetAt: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : NaN }));
+    .map((w) => ({ label: windowLabel(w.windowDurationMins), percent: clamp(w.usedPercent), resetAt: typeof w.resetsAt === 'number' ? w.resetsAt * 1000 : NaN }));
   return out.length ? out : null;
 }
 
@@ -90,7 +90,7 @@ export function parseClaudeLimits(stdout) {
       .map((r) => {
         const model = r.scope?.model?.display_name;
         const label = r.kind === 'session' ? '5시간' : r.kind === 'weekly_all' ? '1주' : r.group === 'weekly' ? `1주(${typeof model === 'string' && model ? model : '일부 모델'})` : '';
-        return { label, percent: left(r.percent), resetAt: Date.parse(r.resets_at ?? '') };
+        return { label, percent: clamp(r.percent), resetAt: Date.parse(r.resets_at ?? '') };
       });
     if (out.length) return out;
   }
@@ -106,7 +106,7 @@ export async function readClaudeQuota(bin, env, runFn = run) {
     return QUOTA_UNKNOWN;
   }
   // 옛 버전은 /usage를 평범한 질문으로 보고 한도를 쓸 수 있으니 부르지 않는다
-  if (!claudeHasUsage(v.stdout)) return `남은 한도: Claude Code를 ${CLAUDE_USAGE_SINCE.join('.')} 이상으로 업데이트하면 보여요`;
+  if (!claudeHasUsage(v.stdout)) return `사용량: Claude Code를 ${CLAUDE_USAGE_SINCE.join('.')} 이상으로 업데이트하면 보여요`;
   const r = await runFn(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence', '/usage'], 20_000, env);
   return describeLimits(parseClaudeLimits(r.stdout));
 }

@@ -276,7 +276,7 @@ test('첨부: 이미지는 직접 싣고, 다른 파일은 경로로 알려 준�
   assert.doesNotMatch(got[0].text, /a\.png/);
 });
 
-test('점검은 설치 → 로그인 순으로 보고, 남은 한도는 따로 읽는다 (점검을 늦추지 않는다)', async (t) => {
+test('점검은 설치 → 로그인 순으로 보고, 사용량은 따로 읽는다 (점검을 늦추지 않는다)', async (t) => {
   /** @type {string[]} */
   const ran = [];
   let signedIn = false;
@@ -292,7 +292,7 @@ test('점검은 설치 → 로그인 순으로 보고, 남은 한도는 따로 �
   const d = await adapter.detect();
   assert.equal(d.ok, true);
   assert.equal(ran.includes('usage'), false);
-  assert.match((await adapter.quota?.()) ?? '', /^남은 한도: 78% \(/);
+  assert.match((await adapter.quota?.()) ?? '', /^사용량: 21% \(/);
   const none = setup(t, fakeAgy(async () => undefined), {}, { findBin: () => null });
   assert.equal((await none.adapter.detect()).problem, 'not-found');
 });
@@ -301,7 +301,7 @@ test('한도와 모델 목록 읽기: 모르는 모양이면 지어내지 않는
   assert.equal(parseAgyUsage('x'), null);
   assert.equal(parseAgyUsage('{}'), null);
   const two = { command: { data: { groups: [{ buckets: [{ remaining_fraction: 0.9 }, { remaining_fraction: 0.2 }] }] } } };
-  assert.equal(parseAgyUsage(JSON.stringify(two))?.percent, 20, '가장 적게 남은 것');
+  assert.equal(parseAgyUsage(JSON.stringify(two))?.percent, 80, '가장 많이 쓴 것');
   assert.deepEqual(parseAgyModels('Fetching available models...\ngemini-helium-low\tGemini Helium (Low)\r\n'), [{ value: 'gemini-helium-low', label: 'Gemini Helium (Low)' }]);
 });
 
