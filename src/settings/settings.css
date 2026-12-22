@@ -7,6 +7,7 @@
   --accent: #e8793a;
   --ok: #1a8f4c;
   --bad: #c8372d;
+  --warn: #c98500;
   --input-bg: #fff;
 }
 
@@ -20,6 +21,7 @@
     --accent: #ff9f6b;
     --ok: #4cc482;
     --bad: #ff7a73;
+    --warn: #f0b429;
     --input-bg: #1f1f23;
   }
 }
@@ -578,4 +580,52 @@ input.conn-name:focus {
 }
 .model-line:empty {
   display: none;
+}
+
+/* 구독 사용량 게이지: 이름 · 막대 · % · 갱신 시각 */
+.usage {
+  display: grid;
+  grid-template-columns: auto minmax(80px, 1fr) auto auto;
+  gap: 4px 10px;
+  align-items: center;
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+.usage:empty {
+  display: none;
+}
+.usage-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-weight: 600;
+}
+.usage-row {
+  display: contents;
+}
+.usage-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 999px;
+}
+.usage-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  border-radius: 999px;
+}
+.usage-bar.high span {
+  background: var(--warn);
+}
+.usage-bar.full span {
+  background: var(--bad);
+}
+.usage-pct {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.usage-reset {
+  color: var(--muted);
+  font-size: 12px;
 }

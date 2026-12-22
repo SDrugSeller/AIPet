@@ -1,12 +1,18 @@
 // @ts-check
-// 구독 계정의 사용량(한도 중 쓴 비율)을 각 공식 CLI에 물어보고, 설정 화면에 보여 줄 한 줄로 만든다.
+// 구독 계정의 사용량(한도 중 쓴 비율)을 각 공식 CLI에 물어보고, 설정 화면이 게이지로 보여 줄 값으로 만든다.
 // 모델을 부르지 않는 조회라서 한도를 쓰지 않고, 앱은 로그인 토큰을 보지 않는다.
 import { createAcpClient } from './acpClient.js';
 import { cleanEnv, run, spawnCli } from './cli.js';
 
 /** @typedef {{ label: string, percent: number, resetAt: number }} Limit  label: 기간("5시간" 등, 없으면 빈 문자열) / percent: 쓴 비율(0~100) / resetAt: 갱신 시각(ms, 모르면 NaN) */
 
-export const QUOTA_UNKNOWN = '사용량: 확인하지 못했어요';
+/**
+ * 설정 화면에 보여 줄 사용량. rows가 있으면 기간마다 게이지를 그리고, 없으면 note(이유)만 보여 준다.
+ * @typedef {{ rows: { label: string, percent: number, reset: string }[], note: string }} Usage
+ */
+
+/** @type {Usage} */
+export const USAGE_UNKNOWN = { rows: [], note: '확인하지 못했어요' };
 
 /** @param {number} used */
 const clamp = (used) => Math.max(0, Math.min(100, Math.round(used)));
@@ -17,13 +23,13 @@ function when(at, now) {
   if (Number.isNaN(d.getTime())) return '';
   const day = d.toDateString() === new Date(now).toDateString() ? '오늘' : `${d.getMonth() + 1}월 ${d.getDate()}일`;
   const min = d.getMinutes() ? ` ${d.getMinutes()}분` : '';
-  return ` (${day} ${d.getHours()}시${min}에 갱신)`;
+  return `${day} ${d.getHours()}시${min}에 갱신`;
 }
 
-/** @param {Limit[] | null} limits null이거나 비어 있으면 확인하지 못한 것 @param {number} [now] */
-export function describeLimits(limits, now = Date.now()) {
-  if (!limits?.length) return QUOTA_UNKNOWN;
-  return `사용량: ${limits.map((l) => `${l.label ? `${l.label} ` : ''}${l.percent}%${when(l.resetAt, now)}`).join(' · ')}`;
+/** @param {Limit[] | null} limits null이거나 비어 있으면 확인하지 못한 것 @param {number} [now] @returns {Usage} */
+export function toUsage(limits, now = Date.now()) {
+  if (!limits?.length) return USAGE_UNKNOWN;
+  return { rows: limits.map((l) => ({ label: l.label || '한도', percent: l.percent, reset: when(l.resetAt, now) })), note: '' };
 }
 
 // ---- Codex: 공식 app-server의 account/rateLimits/read
@@ -97,16 +103,16 @@ export function parseClaudeLimits(stdout) {
   return null;
 }
 
-/** @param {string} bin @param {Record<string, string>} env @param {typeof run} [runFn] @returns {Promise<string>} 화면에 보여 줄 한 줄 (구독 계정이 아니면 빈 문자열) */
+/** @param {string} bin @param {Record<string, string>} env @param {typeof run} [runFn] @returns {Promise<Usage | null>} 구독 계정이 아니면 null */
 export async function readClaudeQuota(bin, env, runFn = run) {
   const [v, a] = await Promise.all([runFn(bin, ['--version'], 15_000, env), runFn(bin, ['auth', 'status'], 15_000, env)]);
   try {
-    if (JSON.parse(a.stdout).authMethod !== 'claude.ai') return ''; // API 키 등: 구독 한도가 없다
+    if (JSON.parse(a.stdout).authMethod !== 'claude.ai') return null; // API 키 등: 구독 한도가 없다
   } catch {
-    return QUOTA_UNKNOWN;
+    return USAGE_UNKNOWN;
   }
   // 옛 버전은 /usage를 평범한 질문으로 보고 한도를 쓸 수 있으니 부르지 않는다
-  if (!claudeHasUsage(v.stdout)) return `사용량: Claude Code를 ${CLAUDE_USAGE_SINCE.join('.')} 이상으로 업데이트하면 보여요`;
+  if (!claudeHasUsage(v.stdout)) return { rows: [], note: `Claude Code를 ${CLAUDE_USAGE_SINCE.join('.')} 이상으로 업데이트하면 보여요` };
   const r = await runFn(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence', '/usage'], 20_000, env);
-  return describeLimits(parseClaudeLimits(r.stdout));
+  return toUsage(parseClaudeLimits(r.stdout));
 }

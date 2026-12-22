@@ -16,7 +16,7 @@ import { privateCodexBinary } from '../tools/toolPaths.js';
 import { buildPathNote } from '../../shared/attachments.js';
 import { codexModel, describeModel } from './modelInfo.js';
 import { parseCodexCatalog } from './modelList.js';
-import { describeLimits, readCodexLimits } from './quota.js';
+import { readCodexLimits, toUsage } from './quota.js';
 import { cleanEnv, composePrompt, findOnPath, findStoreAppDirs, isFile, isWin, killTree, launchFailureMessage, MAX_HISTORY_TURNS, readLines, run, spawnCli } from './cli.js';
 
 /** 실행이 막혔을 때 안내할 다른 설치 방법 */
@@ -198,10 +198,10 @@ export function createCodexCliAdapter({ getConfig }) {
 
     async quota() {
       const bin = findCodexBinary(getConfig().path);
-      if (!bin) return '';
+      if (!bin) return null;
       const login = await run(bin, ['login', 'status'], 20000);
-      if (!/chatgpt/i.test(login.stdout + login.stderr)) return ''; // API 키로 로그인: 구독 한도가 없다
-      return describeLimits(await readCodexLimits(bin));
+      if (!/chatgpt/i.test(login.stdout + login.stderr)) return null; // API 키로 로그인: 구독 한도가 없다
+      return toUsage(await readCodexLimits(bin));
     },
 
     send(msg, ctx) {

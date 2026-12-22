@@ -280,7 +280,7 @@ test('점검은 설치 → 로그인 순으로 보고, 사용량은 따로 읽�
   /** @type {string[]} */
   const ran = [];
   let signedIn = false;
-  const usage = JSON.stringify({ command: { data: { groups: [{ buckets: [{ remaining_fraction: 0.786, reset_time: '2026-12-29T05:49:47Z' }] }] } } });
+  const usage = JSON.stringify({ command: { data: { groups: [{ buckets: [{ window: 'weekly', remaining_fraction: 0.786, reset_time: '2026-12-29T05:49:47Z' }] }] } } });
   const runFn = async (/** @type {string} */ _b, /** @type {string[]} */ args) => {
     ran.push(args[0]);
     if (args[0] === 'login') return { code: signedIn ? 0 : 1, stdout: signedIn ? 'Signed in' : '', stderr: '' };
@@ -292,7 +292,8 @@ test('점검은 설치 → 로그인 순으로 보고, 사용량은 따로 읽�
   const d = await adapter.detect();
   assert.equal(d.ok, true);
   assert.equal(ran.includes('usage'), false);
-  assert.match((await adapter.quota?.()) ?? '', /^사용량: 21% \(/);
+  const row = (await adapter.quota?.())?.rows[0];
+  assert.deepEqual([row?.label, row?.percent], ['1주', 21]);
   const none = setup(t, fakeAgy(async () => undefined), {}, { findBin: () => null });
   assert.equal((await none.adapter.detect()).problem, 'not-found');
 });
@@ -301,7 +302,7 @@ test('한도와 모델 목록 읽기: 모르는 모양이면 지어내지 않는
   assert.equal(parseAgyUsage('x'), null);
   assert.equal(parseAgyUsage('{}'), null);
   const two = { command: { data: { groups: [{ buckets: [{ remaining_fraction: 0.9 }, { remaining_fraction: 0.2 }] }] } } };
-  assert.equal(parseAgyUsage(JSON.stringify(two))?.percent, 80, '가장 많이 쓴 것');
+  assert.deepEqual(parseAgyUsage(JSON.stringify(two))?.map((l) => l.percent), [80], '같은 기간이면 가장 많이 쓴 것');
   assert.deepEqual(parseAgyModels('Fetching available models...\ngemini-helium-low\tGemini Helium (Low)\r\n'), [{ value: 'gemini-helium-low', label: 'Gemini Helium (Low)' }]);
 });
 

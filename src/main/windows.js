@@ -981,11 +981,11 @@ export function createOverlayManager({ preloadPath, rendererPath, debug, isLoggi
 
   /** 연결 id → 점검 결과 (설정 창에 보여 준다). 펫이 없는(꺼진) 연결은 포함되지 않는다. */
   function statuses() {
-    /** @type {Record<string, { checked: boolean, available: boolean, reason: string, info: string, problem: string, model: { name: string, source: string } | null, modelText: string, quota: string }>} */
+    /** @type {Record<string, { checked: boolean, available: boolean, reason: string, info: string, problem: string, model: { name: string, source: string } | null, modelText: string, quota: import('./agent/quota.js').Usage | null }>} */
     const out = {};
     for (const [id, pet] of pets) {
       const b = pet.host.backends()[0];
-      out[id] = { checked: !!b?.checked, available: !!b?.available, reason: b?.reason ?? '', info: b?.info ?? '', problem: b?.problem ?? '', model: b?.model ?? null, modelText: b?.model ? describeModel(b.model, { unknownHint: MODEL_UNKNOWN_HINT[pet.conn.kind] }) : '', quota: b?.quota ?? '' };
+      out[id] = { checked: !!b?.checked, available: !!b?.available, reason: b?.reason ?? '', info: b?.info ?? '', problem: b?.problem ?? '', model: b?.model ?? null, modelText: b?.model ? describeModel(b.model, { unknownHint: MODEL_UNKNOWN_HINT[pet.conn.kind] }) : '', quota: b?.quota ?? null };
     }
     return out;
   }

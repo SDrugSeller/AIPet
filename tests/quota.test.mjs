@@ -4,19 +4,19 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { createAgentHost } from '../src/main/agent/agentHost.js';
-import { claudeHasUsage, describeLimits, parseClaudeLimits, parseCodexLimits, QUOTA_UNKNOWN, readClaudeQuota, readCodexLimits } from '../src/main/agent/quota.js';
+import { claudeHasUsage, parseClaudeLimits, parseCodexLimits, readClaudeQuota, readCodexLimits, toUsage, USAGE_UNKNOWN } from '../src/main/agent/quota.js';
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime();
 const at = (/** @type {number} */ d, /** @type {number} */ h, m = 0) => new Date(2026, 11, d, h, m).getTime();
 
-test('한 줄로 보여 주기: 쓴 비율과 갱신 시각, 모르면 지어내지 않는다', () => {
-  assert.equal(
-    describeLimits([{ label: '5시간', percent: 47, resetAt: at(22, 16, 10) }, { label: '1주', percent: 79, resetAt: at(28, 7) }], NOW),
-    '사용량: 5시간 47% (오늘 16시 10분에 갱신) · 1주 79% (12월 28일 7시에 갱신)',
-  );
-  assert.equal(describeLimits([{ label: '', percent: 78, resetAt: NaN }], NOW), '사용량: 78%');
-  assert.equal(describeLimits(null), QUOTA_UNKNOWN);
-  assert.equal(describeLimits([]), QUOTA_UNKNOWN);
+test('화면에 보여 줄 값: 쓴 비율과 갱신 시각, 모르면 지어내지 않는다', () => {
+  assert.deepEqual(toUsage([{ label: '5시간', percent: 47, resetAt: at(22, 16, 10) }, { label: '1주', percent: 79, resetAt: at(28, 7) }], NOW), {
+    rows: [{ label: '5시간', percent: 47, reset: '오늘 16시 10분에 갱신' }, { label: '1주', percent: 79, reset: '12월 28일 7시에 갱신' }],
+    note: '',
+  });
+  assert.deepEqual(toUsage([{ label: '', percent: 78, resetAt: NaN }], NOW).rows, [{ label: '한도', percent: 78, reset: '' }]);
+  assert.equal(toUsage(null), USAGE_UNKNOWN);
+  assert.equal(toUsage([]), USAGE_UNKNOWN);
 });
 
 const CODEX = { rateLimits: { primary: { usedPercent: 23, windowDurationMins: 300, resetsAt: 1799194554 }, secondary: { usedPercent: 60.5, windowDurationMins: 10080, resetsAt: null } } };
@@ -85,28 +85,30 @@ test('Claude Code: 구독이 아니거나 옛 버전이면 /usage를 부르지 �
   };
   const asked = (/** @type {string[][]} */ ran) => ran.some((a) => a.includes('/usage'));
   const ok = make('2.1.354', 'claude.ai');
-  assert.match(await readClaudeQuota('claude', {}, ok.run), /^사용량: 5시간 53%/);
+  assert.deepEqual((await readClaudeQuota('claude', {}, ok.run))?.rows.map((r) => `${r.label} ${r.percent}`), ['5시간 53', '1주 21', '1주(Opus) 100']);
   assert.equal(asked(ok.ran), true);
   const key = make('2.1.354', 'api_key');
-  assert.equal(await readClaudeQuota('claude', {}, key.run), '');
+  assert.equal(await readClaudeQuota('claude', {}, key.run), null);
   const old = make('2.1.100', 'claude.ai');
-  assert.match(await readClaudeQuota('claude', {}, old.run), /업데이트하면/);
+  assert.match((await readClaudeQuota('claude', {}, old.run))?.note ?? '', /업데이트하면/);
   assert.equal(asked(key.ran) || asked(old.ran), false);
 });
+
+const HALF = { rows: [{ label: '1주', percent: 50, reset: '' }], note: '' };
 
 test('호스트: 점검은 한도를 기다리지 않고, 읽은 한도는 쓸 수 있는 연결에만 보인다', async () => {
   let ok = true;
   /** @type {any} */
-  const adapter = { id: 'a', label: 'a', detect: async () => ({ ok }), quota: async () => '사용량: 50%', send: async function* () {}, respondPermission() {}, abort() {} };
+  const adapter = { id: 'a', label: 'a', detect: async () => ({ ok }), quota: async () => HALF, send: async function* () {}, respondPermission() {}, abort() {} };
   const host = createAgentHost({ adapters: [adapter], engine: { poke() {}, setHold() {}, setAgentAnim() {} }, broadcast() {} });
   await host.refresh();
-  assert.equal(host.backends()[0].quota, '');
+  assert.equal(host.backends()[0].quota, null);
   await host.refreshQuota();
-  assert.equal(host.backends()[0].quota, '사용량: 50%');
+  assert.equal(host.backends()[0].quota, HALF);
   adapter.quota = async () => { throw new Error('x'); };
   await host.refreshQuota();
-  assert.equal(host.backends()[0].quota, QUOTA_UNKNOWN);
+  assert.equal(host.backends()[0].quota, USAGE_UNKNOWN);
   ok = false;
   await host.refresh();
-  assert.equal(host.backends()[0].quota, '');
+  assert.equal(host.backends()[0].quota, null);
 });

@@ -243,7 +243,7 @@ export function createClaudeCodeAdapter({ getConfig, metaDir }) {
     async quota() {
       const cfg = getConfig();
       const bin = findClaudeBinary(process.env, cfg.path);
-      return bin ? readClaudeQuota(bin, envFor(cfg)) : '';
+      return bin ? readClaudeQuota(bin, envFor(cfg)) : null;
     },
 
     currentModel: actualModel,

@@ -2,7 +2,7 @@
 // 에이전트 호스트: 어댑터 목록/선택, 한 번에 한 대화, AgentEvent → UI 중계 + 펫 모션 매핑 (DESIGN.md 5.3),
 // 도구 권한 요청 처리 (정책으로 허용/거부/사용자에게 묻기, DESIGN.md 4.4).
 import { decide, describeRequest } from './permissions.js';
-import { QUOTA_UNKNOWN } from './quota.js';
+import { USAGE_UNKNOWN } from './quota.js';
 
 const MAX_LOG = 20;
 
@@ -51,7 +51,7 @@ export function createAgentHost({
 
   /** @type {Map<string, import('./adapter.js').DetectResult>} */
   const detected = new Map();
-  /** 사용량 한 줄 (설정 화면에 보여 준다). 점검보다 느려서 따로 읽는다 @type {Map<string, string>} */
+  /** 사용량 (설정 화면에 보여 준다). 점검보다 느려서 따로 읽는다 @type {Map<string, import('./quota.js').Usage | null>} */
   const quotas = new Map();
   let quotaRun = 0;
   /** 지금 쓰는 백엔드 */
@@ -90,7 +90,7 @@ export function createAgentHost({
       info: detected.get(a.id)?.info ?? '',
       /** 지금 쓰는 모델: 대화에서 CLI가 알려 준 실제 모델이 있으면 그것, 없으면 점검 때 알아낸 값 */
       model: a.currentModel?.() ?? detected.get(a.id)?.model ?? null,
-      quota: usable(a.id) ? (quotas.get(a.id) ?? '') : '',
+      quota: usable(a.id) ? (quotas.get(a.id) ?? null) : null,
       selected: a.id === selected,
     }));
   }
@@ -160,8 +160,8 @@ export function createAgentHost({
     await Promise.all(
       adapters.map(async (a) => {
         if (!a.quota || !usable(a.id)) return;
-        const text = await a.quota().catch(() => QUOTA_UNKNOWN);
-        if (mine === quotaRun) quotas.set(a.id, text);
+        const usage = await a.quota().catch(() => USAGE_UNKNOWN);
+        if (mine === quotaRun) quotas.set(a.id, usage);
       }),
     );
   }

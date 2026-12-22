@@ -151,6 +151,25 @@ function el(tag, cls = '', text = '') {
   return e;
 }
 
+/** 구독 계정의 사용량: 기간마다 "이름 · 가로 게이지 · % · 갱신 시각" 한 줄 @param {HTMLElement} root @param {{ rows: { label: string, percent: number, reset: string }[], note: string } | null} usage */
+function renderUsage(root, usage) {
+  if (!usage) return root.replaceChildren();
+  const title = el('p', 'usage-title', usage.rows.length ? '사용량' : `사용량: ${usage.note}`);
+  root.replaceChildren(
+    title,
+    ...usage.rows.map((r) => {
+      const row = el('div', 'usage-row');
+      const bar = el('div', `usage-bar${r.percent >= 90 ? ' full' : r.percent >= 75 ? ' high' : ''}`);
+      for (const [k, v] of Object.entries({ role: 'meter', 'aria-label': `${r.label} 사용량`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.percent) })) bar.setAttribute(k, v);
+      const fill = el('span');
+      fill.style.width = `${r.percent}%`;
+      bar.append(fill);
+      row.append(el('span', 'usage-label', r.label), bar, el('span', 'usage-pct', `${r.percent}%`), el('span', 'usage-reset', r.reset));
+      return row;
+    }),
+  );
+}
+
 /**
  * 원인 진단 결과를 보여 주는 상자. 결론 한 줄, 권장 행동 버튼, 자세한 내용(복사 가능).
  * @param {string} id 진단할 연결 id (탭에서는 고른 연결로 바뀐다)
@@ -533,8 +552,8 @@ function buildCard(conn) {
   const info = el('pre', 'info');
   const modelLine = el('p', 'model-line');
   const reason = el('p', 'reason');
-  const quotaLine = el('p', 'model-line');
-  root.append(info, modelLine, quotaLine, reason);
+  const usage = el('div', 'usage');
+  root.append(info, modelLine, usage, reason);
   // 못 찾았을 때 앱이 대신 설치해 주고, 로그인도 도와 주는 상자 (Codex, Antigravity)
   const setup = conn.kind in SETUP ? buildSetupBox(id, conn.kind) : null;
   if (setup) root.append(setup.root);
@@ -722,7 +741,7 @@ function buildCard(conn) {
     // "모델:" 줄은 대화를 하면 바뀔 수 있어서 따로(아래 modelLine) 보여 준다
     info.textContent = c.enabled && st?.available ? st.info.split('\n').filter((/** @type {string} */ l) => !l.startsWith('모델')).join('\n') : '';
     modelLine.textContent = c.enabled && st?.available && st.modelText ? `사용 모델: ${st.modelText}` : '';
-    quotaLine.textContent = c.enabled && st?.available ? st.quota : '';
+    renderUsage(usage, c.enabled && st?.available ? st.quota : null);
     reason.textContent = c.enabled && st?.checked && !st.available ? st.reason : '';
 
     // 연결이 되면 고를 수 있는 모델 목록을 한 번 읽어 와서 콤보박스에 채운다 (경로나 주소가 바뀌면 다시)

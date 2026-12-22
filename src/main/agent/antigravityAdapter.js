@@ -20,7 +20,7 @@ import { createAcpClient } from './acpClient.js';
 import { buildSystemPrompt, createQueue } from './adapter.js';
 import { cleanEnv, composePrompt, findOnPath, isFile, isWin, launchFailureMessage, MAX_HISTORY_TURNS, run, spawnCli } from './cli.js';
 import { describeModel } from './modelInfo.js';
-import { describeLimits } from './quota.js';
+import { toUsage } from './quota.js';
 import { parseAgyModels } from './modelList.js';
 import { isInside } from './permissions.js';
 
@@ -62,22 +62,21 @@ export function friendlyAgyError(raw, code = 0) {
 }
 
 /**
- * `agy usage --json` 출력에서 가장 많이 쓴 한도의 사용 비율을 읽는다 (agy는 남은 비율로 알려 준다).
- * @param {string} jsonText @returns {{ percent: number, resetAt: string } | null}
+ * `agy usage --json` 출력에서 기간별 사용 비율을 읽는다 (agy는 남은 비율로 알려 준다). 같은 기간이 여럿이면 가장 많이 쓴 것.
+ * @param {string} jsonText @returns {import('./quota.js').Limit[] | null}
  */
 export function parseAgyUsage(jsonText) {
   try {
     const groups = JSON.parse(jsonText)?.command?.data?.groups;
-    /** @type {{ percent: number, resetAt: string } | null} */
-    let top = null;
-    for (const g of Array.isArray(groups) ? groups : []) {
-      for (const b of Array.isArray(g?.buckets) ? g.buckets : []) {
-        if (typeof b?.remaining_fraction !== 'number') continue;
-        const percent = Math.max(0, Math.min(100, Math.round((1 - b.remaining_fraction) * 100)));
-        if (!top || percent > top.percent) top = { percent, resetAt: typeof b.reset_time === 'string' ? b.reset_time : '' };
-      }
+    /** @type {Map<string, import('./quota.js').Limit>} */
+    const byWindow = new Map();
+    for (const b of (Array.isArray(groups) ? groups : []).flatMap((g) => (Array.isArray(g?.buckets) ? g.buckets : []))) {
+      if (typeof b?.remaining_fraction !== 'number') continue;
+      const key = String(b.window ?? '');
+      const percent = Math.max(0, Math.min(100, Math.round((1 - b.remaining_fraction) * 100)));
+      if (percent > (byWindow.get(key)?.percent ?? -1)) byWindow.set(key, { label: key === 'weekly' ? '1주' : '', percent, resetAt: Date.parse(b.reset_time ?? '') });
     }
-    return top;
+    return byWindow.size ? [...byWindow.values()] : null;
   } catch {
     return null;
   }
@@ -257,10 +256,9 @@ export function createAntigravityAdapter({ getConfig, homeDir, findBin = findAgy
 
     async quota() {
       const bin = findBin(getConfig().path);
-      if (!bin) return '';
+      if (!bin) return null;
       const r = await runFn(bin, ['usage', '--json'], 15000, AGY_ENV);
-      const q = r.code === 0 ? parseAgyUsage(r.stdout) : null;
-      return describeLimits(q && [{ label: '', percent: q.percent, resetAt: Date.parse(q.resetAt) }]);
+      return toUsage(r.code === 0 ? parseAgyUsage(r.stdout) : null);
     },
 
     currentModel: () => (sessionModel && sessionModel === (getConfig().model || defaultModel) ? { name: sessionModel, source: /** @type {const} */ ('chat') } : null),
