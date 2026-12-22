@@ -1,4 +1,4 @@
-AIPet 테스트 빌드입니다. Windows 11용 데스크톱 AI 펫(Claude Code / Codex / Gemini CLI / API 연결)입니다.
+AIPet 테스트 빌드입니다. Windows 11용 데스크톱 AI 펫(Claude Code / Codex / Antigravity / Gemini CLI / API 연결)입니다.
 
 ## 설치
 1. 아래 **AIPet-Setup-{{VERSION}}.exe**를 받아 실행합니다. (`.blockmap`과 `latest.yml`은 앱의 업데이트가 쓰는 파일이라 받지 않아도 됩니다.)
