@@ -7,7 +7,10 @@
   --accent: #e8793a;
   --ok: #1a8f4c;
   --bad: #c8372d;
-  --warn: #c98500;
+  /* 사용량 게이지: 밝은 화면과 어두운 화면에서 같은 색을 쓴다 */
+  --gauge: #1a8f4c;
+  --gauge-high: #e6a700;
+  --gauge-full: #c8372d;
   --input-bg: #fff;
 }
 
@@ -21,7 +24,6 @@
     --accent: #ff9f6b;
     --ok: #4cc482;
     --bad: #ff7a73;
-    --warn: #f0b429;
     --input-bg: #1f1f23;
   }
 }
@@ -611,14 +613,14 @@ input.conn-name:focus {
 .usage-bar span {
   display: block;
   height: 100%;
-  background: var(--ok);
+  background: var(--gauge);
   border-radius: 999px;
 }
 .usage-bar.high span {
-  background: var(--warn);
+  background: var(--gauge-high);
 }
 .usage-bar.full span {
-  background: var(--bad);
+  background: var(--gauge-full);
 }
 .usage-pct {
   font-weight: 600;

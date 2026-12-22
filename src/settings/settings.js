@@ -159,7 +159,7 @@ function renderUsage(root, usage) {
     title,
     ...usage.rows.map((r) => {
       const row = el('div', 'usage-row');
-      const bar = el('div', `usage-bar${r.percent >= 90 ? ' full' : r.percent >= 75 ? ' high' : ''}`);
+      const bar = el('div', `usage-bar${r.percent >= 90 ? ' full' : r.percent >= 80 ? ' high' : ''}`);
       for (const [k, v] of Object.entries({ role: 'meter', 'aria-label': `${r.label} 사용량`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.percent) })) bar.setAttribute(k, v);
       const fill = el('span');
       fill.style.width = `${r.percent}%`;
