@@ -126,6 +126,11 @@ body {
   cursor: default;
 }
 
+.log,
+.perm pre {
+  color-scheme: light dark; /* 스크롤 막대도 테마를 따른다 (:root에 주면 투명한 창의 배경이 칠해질 수 있다) */
+}
+
 .log {
   display: flex;
   flex-direction: column;

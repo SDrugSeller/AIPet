@@ -1,5 +1,5 @@
 // @ts-check
-import { app, dialog, protocol, safeStorage, screen, shell } from 'electron';
+import { app, dialog, nativeTheme, protocol, safeStorage, screen, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,6 +89,7 @@ if (!app.requestSingleInstanceLock()) {
       dir: path.join(userData, 'personas'),
       seedDir: path.resolve(here, '../../personas'),
     });
+    nativeTheme.themeSource = store.get().general.theme; // 창을 만들기 전에 정해야 처음에 다른 색이 번쩍이지 않는다
     const config = createConfig({ store, personas, userDataDir: userData });
 
     /** @type {ReturnType<typeof createOverlayManager>} */
@@ -238,8 +239,9 @@ if (!app.requestSingleInstanceLock()) {
       onToggle: () => manager.setVisible(!manager.isVisible()),
     });
 
-    // 설정이 바뀔 때마다: 로그인 시 자동 시작 반영, 열려 있는 설정 창 갱신
+    // 설정이 바뀔 때마다: 테마와 로그인 시 자동 시작 반영, 열려 있는 설정 창 갱신
     store.onChange((s) => {
+      if (nativeTheme.themeSource !== s.general.theme) nativeTheme.themeSource = s.general.theme;
       // 개발 중(electron.exe 직접 실행)에는 시작 프로그램에 등록하지 않는다.
       if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.general.launchAtLogin });
       if (logs.sync()) manager.loggingChanged(); // 동작 로그를 켜고 끄거나 폴더를 바꿨다: 바로 반영한다

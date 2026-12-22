@@ -382,3 +382,12 @@ test('설치 제안 말풍선을 보여 줬는지는 기본 꺼짐이고, 불리
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('테마: 정해진 값만 받고, 다시 열어도 유지된다', () => {
+  const { file } = tmpFile();
+  const s = open(file);
+  assert.equal(s.get().general.theme, 'system');
+  s.update({ general: { theme: 'dark' } });
+  for (const bad of ['blue', '', null, true]) s.update({ general: { theme: /** @type {any} */ (bad) } });
+  assert.equal(open(file).get().general.theme, 'dark');
+});

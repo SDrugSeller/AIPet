@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark; /* 스크롤 막대와 선택 상자 목록도 테마를 따른다 */
   --bg: #f6f6f8;
   --card: #fff;
   --fg: #202124;

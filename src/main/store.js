@@ -83,6 +83,8 @@ export const DEFAULTS = {
   attachments: { maxFileMb: ATTACH_DEFAULTS.maxFileMb, maxFiles: ATTACH_DEFAULTS.maxFiles },
   general: {
     launchAtLogin: false,
+    /** 설정 창과 대화창의 테마: system(Windows 설정을 따라감) | light | dark. Electron의 nativeTheme.themeSource와 같은 값 */
+    theme: /** @type {'system' | 'light' | 'dark'} */ ('system'),
     /** 방해 금지: 먼저 말을 걸지 않고 알림 말풍선도 띄우지 않는다 */
     doNotDisturb: false,
     /** 승인 요청 시 알림음 */
@@ -169,6 +171,7 @@ const SPEC = {
   attachments: { maxFileMb: int(1, ATTACH_CAPS.maxFileMb), maxFiles: int(1, ATTACH_CAPS.maxFiles) },
   general: {
     launchAtLogin: isBool,
+    theme: oneOf(['system', 'light', 'dark']),
     doNotDisturb: isBool,
     sound: isBool,
     visible: isBool,
